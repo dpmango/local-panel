@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Local Panel</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Local Panel — главная">
+        <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="21" height="19" rx="4" stroke="currentColor" stroke-width="1.5"/><path d="M9 10v8m5-5v5m5-10v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Local Panel</span>
+      </a>
+      <nav class="view-nav" aria-label="Разделы панели">
+        <button type="button" class="view-button is-active" data-view="projects" aria-pressed="true">Проекты <span id="nav-project-count" class="nav-count">—</span></button>
+        <button type="button" class="view-button" data-view="ports" aria-pressed="false">Порты <span id="nav-port-count" class="nav-count">—</span></button>
+      </nav>
+      <div class="connection" id="connection" role="status" aria-live="polite">
+        <span class="connection-dot" aria-hidden="true"></span>
+        <span id="connection-text">Подключение…</span>
+        <span id="snapshot-time" class="snapshot-time"></span>
+      </div>
+    </header>
+
+    <div id="snapshot-error" class="notice notice-error" role="alert" hidden></div>
+
+    <main>
+      <section id="projects-view" class="projects-layout" aria-label="Локальные проекты">
+        <aside class="project-sidebar" aria-label="Выбор проекта">
+          <div class="sidebar-heading"><h1>Проекты</h1><span class="sidebar-count" id="sidebar-count"></span></div>
+          <label class="search-field">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8" stroke="currentColor" stroke-width="1.5"/><path d="m13.2 13.2 3.7 3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input type="search" id="project-search" placeholder="Найти проект" aria-label="Найти проект" autocomplete="off">
+          </label>
+          <div id="project-list" class="project-list"><p class="sidebar-empty">Собираем список процессов…</p></div>
+          <div class="sidebar-footer"><span class="read-only-mark" aria-hidden="true"></span>Только наблюдение</div>
+        </aside>
+
+        <div class="project-workspace">
+          <section id="project-overview" class="project-overview" aria-label="Выбранный проект"><div class="initial-state"><span class="initial-symbol" aria-hidden="true">⌁</span><h2>Что сейчас работает</h2><p>Проекты, процессы и открытые порты появятся после первого сбора.</p></div></section>
+          <section id="services-section" class="services-section" aria-label="Компоненты проекта" hidden>
+            <div class="section-heading"><h2>Компоненты</h2><span id="services-count" class="section-context"></span></div>
+            <div id="service-list" class="service-list"></div>
+          </section>
+
+          <section id="log-section" class="log-section" aria-labelledby="logs-heading" hidden>
+            <div class="section-heading log-heading">
+              <div class="log-heading-label"><h2 id="logs-heading">Логи</h2><span id="log-service-name" class="section-context"></span></div>
+              <div class="log-live-state" id="log-live-state"><span class="live-dot" aria-hidden="true"></span><span id="log-refresh-state">Обновление каждые 2 с</span></div>
+            </div>
+            <div class="log-controls">
+              <label class="source-field"><span class="field-label">Источник</span><select id="log-source" aria-label="Источник логов"></select></label>
+              <label class="search-field log-search">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8" stroke="currentColor" stroke-width="1.5"/><path d="m13.2 13.2 3.7 3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                <input type="search" id="log-search" placeholder="Найти в строках" aria-label="Поиск в логах" autocomplete="off">
+              </label>
+              <label class="level-field"><span class="sr-only">Уровень строк</span><select id="log-level" aria-label="Уровень строк"><option value="all">Все уровни</option><option value="error">Ошибки</option><option value="warning">Предупреждения</option></select></label>
+            </div>
+            <div class="log-toolbar">
+              <div class="log-actions"><button id="log-pause" class="button button-quiet" type="button" aria-pressed="false"><span id="pause-icon" aria-hidden="true">Ⅱ</span><span id="pause-label">Пауза</span></button><button id="log-reload" class="button button-quiet" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.5 8A6.7 6.7 0 1 0 17 11m-.5-3V3m0 5h-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Обновить</button></div>
+              <label class="check-label"><input id="log-autoscroll" type="checkbox" checked><span>К новым строкам</span></label>
+            </div>
+            <div id="log-error" class="notice notice-log" role="status" aria-live="polite" hidden></div>
+            <div id="log-output" class="log-output" aria-label="Последние строки лога"><div id="log-empty" class="log-empty">Выберите компонент с подключённым логом.</div><pre id="log-lines" hidden></pre></div>
+            <div class="log-footer"><span id="log-count">Нет источника</span><span id="log-updated"></span></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="ports-view" class="ports-view" aria-labelledby="ports-heading" hidden>
+        <div class="ports-heading"><div><h1 id="ports-heading">Занятые порты</h1><p>Слушающие TCP-порты и процессы, которым они принадлежат.</p></div><span id="port-result-count" class="section-context"></span></div>
+        <div class="ports-controls">
+          <label class="search-field"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8" stroke="currentColor" stroke-width="1.5"/><path d="m13.2 13.2 3.7 3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="port-search" type="search" placeholder="Порт, процесс или проект" aria-label="Найти порт" autocomplete="off"></label>
+          <label><span class="sr-only">Категория портов</span><select id="port-category" aria-label="Категория портов"><option value="all">Все процессы</option><option value="project">Проекты</option><option value="infrastructure">Инфраструктура</option><option value="system">Система и приложения</option></select></label>
+        </div>
+        <div class="port-table-wrap"><table class="port-table"><thead><tr><th scope="col">Порт</th><th scope="col">Процесс</th><th scope="col">Проект</th><th scope="col">Адреса</th><th scope="col">PID</th></tr></thead><tbody id="port-table-body"></tbody></table></div>
+        <p id="ports-empty" class="ports-empty" hidden>Нет портов по выбранному фильтру.</p>
+      </section>
+    </main>
+    <footer class="app-footer"><span id="host-label">Локальный Mac</span><span>Данные остаются на этом Mac</span></footer>
+  </div>
+</body>
+</html>
