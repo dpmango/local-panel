@@ -264,11 +264,14 @@
     fragment.append(badges);
     const totals = el('div', 'project-totals');
     const hasProcesses = item.services.some(component => component.pids.length);
-    for (const [value, label] of [[hasProcesses ? formatCpu(item.cpuPercent) : '—', 'CPU'], [hasProcesses ? formatBytes(item.memoryBytes) : '—', 'RSS'], [projectPorts(item).length, 'портов']]) {
+    for (const [value, label] of [[hasProcesses ? formatCpu(item.cpuPercent) : '—', 'CPU'], [hasProcesses ? formatBytes(item.memoryBytes) : '—', 'RSS']]) {
       const metric = el('span');
       metric.append(el('strong', '', value), document.createTextNode(label));
       totals.append(metric);
     }
+    const portTotal = el('span');
+    portTotal.append(document.createTextNode('Портов: '), el('strong', '', projectPorts(item).length));
+    totals.append(portTotal);
     fragment.append(totals);
     replaceContent($('project-overview'), fragment);
     $('services-count').textContent = `${item.services.length} в проекте`;
@@ -359,7 +362,7 @@
     else if (lines.length && !filtered.length) empty = 'Нет строк по выбранному фильтру.';
     $('log-empty').textContent = empty;
     $('log-count').textContent = !state.sourceId ? 'Нет источника' : !state.logs ? 'Ожидание данных' : `${filtered.length} из ${lines.length} последних строк${state.logs.truncated ? ' / файл обрезан до выборки' : ''}`;
-    $('log-updated').textContent = state.logs?.updatedAt ? `Прочитано в ${formatTime(state.logs.updatedAt)}` : '';
+    $('log-updated').textContent = state.logs?.updatedAt ? `Файл обновлён в ${formatTime(state.logs.updatedAt)}` : '';
     output.scrollTop = $('log-autoscroll').checked && !state.paused ? output.scrollHeight : scrollTop;
     $('log-reload').disabled = !state.sourceId || state.logLoading;
   }

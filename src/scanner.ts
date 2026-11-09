@@ -13,7 +13,7 @@ type Listener = { pid: number; name: string; address: string; port: number };
 type Files = { cwd: string; logs: string[] };
 const children = new Set<ReturnType<typeof Bun.spawn>>();
 
-async function command(args: string[], emptyAllowed = false): Promise<string> {
+async function command(args: string[], allowedExits = [0]): Promise<string> {
   const child = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore', env: { ...process.env, LC_ALL: 'C' } });
   children.add(child);
   const timer = setTimeout(() => child.kill(), 3500);
@@ -29,7 +29,7 @@ async function command(args: string[], emptyAllowed = false): Promise<string> {
       chunks.push(value);
     }
     const exit = await child.exited;
-    if (exit !== 0 && !(emptyAllowed && exit === 1)) throw new Error(`Не удалось выполнить ${basename(args[0]!)}`);
+    if (!allowedExits.includes(exit)) throw new Error(`Не удалось выполнить ${basename(args[0]!)}`);
     return Buffer.concat(chunks).toString('utf8');
   } finally { clearTimeout(timer); children.delete(child); }
 }
@@ -139,12 +139,14 @@ async function projectRoot(cwd: string) {
   if (roots.has(cwd)) return roots.get(cwd)!;
   let candidate = cwd;
   let manifest: string | null = null;
-  while (candidate !== PROJECTS_ROOT && candidate.startsWith(PROJECTS_ROOT + sep)) {
+  const parts = relative(PROJECTS_ROOT, cwd).split(sep);
+  const boundary = parts[0] === 'work' && parts[1] === 'tasks' && parts[2] ? resolve(PROJECTS_ROOT, ...parts.slice(0, 3)) : PROJECTS_ROOT;
+  while (candidate !== boundary && candidate.startsWith(boundary + sep)) {
     const has = async (name: string) => { try { await stat(resolve(candidate, name)); return true; } catch { return false; } };
     if (await has('.git')) { roots.set(cwd, candidate); return candidate; }
     if (!manifest && ((await has('package.json')) || (await has('pyproject.toml')) || (await has('Cargo.toml')))) manifest = candidate;
     const parent = dirname(candidate);
-    if (parent === PROJECTS_ROOT) break;
+    if (parent === boundary) { candidate = boundary === PROJECTS_ROOT ? candidate : boundary; break; }
     candidate = parent;
   }
   const root = manifest ?? candidate;
@@ -168,10 +170,10 @@ export class Monitor {
     try {
       const labels = [...new Set(this.config.flatMap(p => p.services.map(s => s.launchd).filter((s): s is string => !!s)))];
       const [socketText, psText, launchd] = await Promise.all([
-        command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], true),
+        command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]),
         command(['/bin/ps', '-axo', 'pid=,ppid=,pcpu=,rss=,etime=,comm=']),
         Promise.all(labels.map(async label => {
-          const text = await command(['/bin/launchctl', 'print', `gui/${process.getuid!()}/${label}`], true).catch(() => '');
+          const text = await command(['/bin/launchctl', 'print', `gui/${process.getuid!()}/${label}`], [0, 113]);
           return [label, Number(text.match(/^\s*pid = (\d+)/m)?.[1]) || 0] as const;
         })),
       ]);
@@ -179,7 +181,7 @@ export class Monitor {
       const processes = parseProcesses(psText);
       const launchPids = new Map(launchd);
       const ids = [...new Set([...listeners.map(l => l.pid), ...[...launchPids.values()].flatMap(pid => descendants(pid, processes))])].filter(Boolean);
-      const files = ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], true)) : new Map<number, Files>();
+      const files = ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], [0, 1])) : new Map<number, Files>();
       const projects: Project[] = [];
       const assignments = new Map<number, { project: Project; service: Service }>();
       const logFiles = new Map<string, LogFile>();
@@ -226,12 +228,20 @@ export class Monitor {
         }
         const rt = runtime(listener.name);
         // Родитель reloader и дочерний сервер могут держать один унаследованный сокет.
-        let service = project.services.find(s => s.kind === 'discovered' && s.endpoints.some(e => e.port === listener.port && e.addresses.includes(listener.address)));
+        const sockets = listeners.filter(l => l.pid === listener.pid);
+        const matches = project.services.filter(s => s.kind === 'discovered' && s.endpoints.some(e => sockets.some(l => e.port === l.port && e.addresses.includes(l.address))));
+        let service = matches[0];
         if (!service) {
-          service = { id: `${project.id}:pid-${listener.pid}`, name: rt, kind: 'discovered', runtime: rt, status: 'listening', pids: [], endpoints: endpointsFor(listeners.filter(l => l.pid === listener.pid)), cpuPercent: 0, memoryBytes: 0, uptime: null, url: null, probe: null, logs: [] };
+          service = { id: `${project.id}:pid-${listener.pid}`, name: rt, kind: 'discovered', runtime: rt, status: 'listening', pids: [], endpoints: endpointsFor(sockets), cpuPercent: 0, memoryBytes: 0, uptime: null, url: null, probe: null, logs: [] };
           project.services.push(service);
         }
+        for (const other of matches.slice(1)) {
+          service.pids.push(...other.pids);
+          project.services = project.services.filter(s => s !== other);
+          for (const pid of other.pids) assignments.set(pid, { project, service });
+        }
         service.pids.push(listener.pid);
+        service.endpoints = endpointsFor(listeners.filter(l => service.pids.includes(l.pid)));
         assignments.set(listener.pid, { project, service });
         if (!project.stack.includes(rt)) project.stack.push(rt);
       }
