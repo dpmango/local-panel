@@ -8,4 +8,6 @@ test('local API rejects cross-origin and DNS-rebinding requests', () => {
   expect(allowedRequest(make({ Host: 'evil.example:8480' }), 8480)).toBe(false);
   expect(allowedRequest(make({ Host: '127.0.0.1:8480', Origin: 'https://evil.example' }), 8480)).toBe(false);
   expect(allowedRequest(make({ Host: '127.0.0.1:8480', 'Sec-Fetch-Site': 'cross-site' }), 8480)).toBe(false);
+  const navigation = new Request('http://127.0.0.1:8480/', { headers: { Host: '127.0.0.1:8480', Origin: 'chrome-extension://test', 'Sec-Fetch-Site': 'cross-site' } });
+  expect(allowedRequest(navigation, 8480)).toBe(true);
 });

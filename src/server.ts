@@ -12,6 +12,7 @@ const SECURITY_HEADERS = {
 export function allowedRequest(request: Request, port: number) {
   const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   if (!hosts.includes(request.headers.get('host') ?? new URL(request.url).host)) return false;
+  if (!new URL(request.url).pathname.startsWith('/api/')) return true;
   const origin = request.headers.get('origin');
   return (!origin || hosts.some(h => origin === `http://${h}`)) && request.headers.get('sec-fetch-site') !== 'cross-site';
 }
