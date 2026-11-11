@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { Endpoint, Port, Probe, Project, ProjectConfig, Service, Snapshot } from './types.ts';
 import type { LogFile } from './logs.ts';
+import { runCommand as command, stopCommands } from './system.ts';
 
 const INTERVAL_MS = 5000;
 const PROJECTS_ROOT = resolve(homedir(), 'projects');
@@ -11,28 +12,6 @@ const OWN_ROOT = resolve(import.meta.dir, '..');
 type Proc = { pid: number; parent: number; cpu: number; memory: number; uptime: string; executable: string };
 type Listener = { pid: number; name: string; address: string; port: number };
 type Files = { cwd: string; logs: string[] };
-const children = new Set<ReturnType<typeof Bun.spawn>>();
-
-async function command(args: string[], allowedExits = [0]): Promise<string> {
-  const child = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore', env: { ...process.env, LC_ALL: 'C' } });
-  children.add(child);
-  const timer = setTimeout(() => child.kill(), 3500);
-  try {
-    const reader = child.stdout.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 2 * 1024 * 1024) { child.kill(); throw new Error('Слишком большой ответ системной команды'); }
-      chunks.push(value);
-    }
-    const exit = await child.exited;
-    if (!allowedExits.includes(exit)) throw new Error(`Не удалось выполнить ${basename(args[0]!)}`);
-    return Buffer.concat(chunks).toString('utf8');
-  } finally { clearTimeout(timer); children.delete(child); }
-}
 
 export function parseProcesses(text: string): Map<number, Proc> {
   const result = new Map<number, Proc>();
@@ -116,7 +95,7 @@ function metrics(pids: number[], processes: Map<number, Proc>) {
 }
 function summarize(project: Project) {
   const active = project.services.filter(s => !['stopped', 'unknown'].includes(s.status));
-  project.status = project.services.every(s => s.status === 'unknown') ? 'unknown' : !active.length ? 'stopped' : project.services.some(s => ['stopped', 'unavailable', 'unknown'].includes(s.status)) ? 'partial' : 'running';
+  project.status = project.services.length > 0 && project.services.every(s => s.status === 'unknown') ? 'unknown' : !active.length ? 'stopped' : project.services.some(s => ['stopped', 'unavailable', 'unknown'].includes(s.status)) ? 'partial' : 'running';
   project.cpuPercent = Math.round(project.services.reduce((a, s) => a + s.cpuPercent, 0) * 10) / 10;
   project.memoryBytes = project.services.reduce((a, s) => a + s.memoryBytes, 0);
 }
@@ -159,16 +138,24 @@ export class Monitor {
   logFiles = new Map<string, LogFile>();
   subscribers = new Set<(state: Snapshot) => void>();
   private timer: ReturnType<typeof setInterval> | undefined;
-  constructor(readonly config: ProjectConfig[]) {}
+  private inFlight: Promise<void> | null = null;
+  constructor(public config: ProjectConfig[], private onSnapshot?: (snapshot: Snapshot, config: ProjectConfig[]) => Promise<void>) {}
 
   start() { void this.scan(); this.timer = setInterval(() => void this.scan(), INTERVAL_MS); }
-  stop() { clearInterval(this.timer); for (const child of children) child.kill(); }
+  stop() { clearInterval(this.timer); stopCommands(); return this.inFlight ?? Promise.resolve(); }
 
-  async scan() {
+  scan(): Promise<void> {
+    if (this.inFlight) return this.inFlight;
+    this.inFlight = this.collect().finally(() => { this.inFlight = null; });
+    return this.inFlight;
+  }
+
+  private async collect() {
     if (this.snapshot.scanning) return;
     this.snapshot.scanning = true;
+    const configUsed = this.config;
     try {
-      const labels = [...new Set(this.config.flatMap(p => p.services.map(s => s.launchd).filter((s): s is string => !!s)))];
+      const labels = [...new Set(configUsed.flatMap(p => p.services.map(s => s.launchd).filter((s): s is string => !!s)))];
       const [socketText, psText, launchd] = await Promise.all([
         command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]),
         command(['/bin/ps', '-axo', 'pid=,ppid=,pcpu=,rss=,etime=,comm=']),
@@ -194,8 +181,8 @@ export class Monitor {
         logFiles.set(id, { id, label, path: file, root: project.path });
         service.logs.push({ id, label });
       };
-      for (const config of this.config) {
-        const project: Project = { id: config.id, name: config.name, path: resolve(config.path), stack: config.stack, source: 'configured', temporary: false, status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
+      for (const config of configUsed) {
+        const project: Project = { id: config.id, name: config.name, path: resolve(config.path), stack: config.stack, source: config.source ?? 'configured', temporary: config.path.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
         for (const c of config.services) {
           const pids = new Set(descendants(launchPids.get(c.launchd ?? '') ?? 0, processes));
           for (const l of listeners) if (l.port === c.port && (files.get(l.pid)?.cwd === project.path || files.get(l.pid)?.cwd.startsWith(project.path + sep))) pids.add(l.pid);
@@ -272,8 +259,10 @@ export class Monitor {
       }
       this.logFiles = logFiles;
       this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: INTERVAL_MS, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port) };
+      if (this.onSnapshot) await this.onSnapshot(this.snapshot, configUsed);
     } catch (error) {
       this.snapshot = { ...this.snapshot, scanning: false, error: error instanceof Error ? error.message : 'Ошибка сбора состояния' };
+      if (this.onSnapshot) { try { await this.onSnapshot(this.snapshot, configUsed); } catch {} }
     }
     for (const publish of this.subscribers) publish(this.snapshot);
   }
