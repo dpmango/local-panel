@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Monitor } from './scanner.ts';
 import { LogError, projectLogs, tailLog } from './logs.ts';
@@ -8,6 +9,8 @@ import { Store } from './store.ts';
 import { Controls } from './control.ts';
 import { HealthTracker } from './activity.ts';
 import { PanelError } from './errors.ts';
+import { SoftwareMonitor } from './software.ts';
+import { Notifications } from './notifications.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const SECURITY_HEADERS = {
@@ -46,17 +49,18 @@ export function validMutation(request: Request, token: string) {
   return request.headers.get('origin') === new URL(request.url).origin && actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export async function startServer(port = 8480, options: { dbPath?: string; seed?: ProjectConfig[] } = {}) {
-  const seed = options.seed ?? JSON.parse(await readFile(resolve(ROOT, 'projects.json'), 'utf8')) as ProjectConfig[];
+export async function startServer(port = 8480, options: { dbPath?: string; seed?: ProjectConfig[]; softwareNetwork?: boolean } = {}) {
+  const seed = options.seed ?? (() => JSON.parse(readFileSync(resolve(ROOT, 'projects.json'), 'utf8')) as ProjectConfig[]);
   await mkdir(resolve(ROOT, 'data'), { recursive: true });
   const store = new Store(options.dbPath ?? resolve(ROOT, 'data/panel.sqlite'), seed);
   const controls = new Controls(store);
   const health = new HealthTracker(store.getOpenIssues());
+  const notifications = new Notifications(store);
   const csrfToken = randomBytes(32).toString('hex');
   const version = (await Bun.file(resolve(ROOT, 'package.json')).json()).version;
   let stopping = false;
   const monitor = new Monitor(store.getConfigs(), async (snapshot, config) => {
-    if (snapshot.error) { store.record(snapshot); return; }
+    if (snapshot.error) { snapshot.projectOrder = store.getProjectOrder(); store.record(snapshot); return; }
     await health.enrich(snapshot, config);
     for (const project of snapshot.projects) {
       const pc = config.find(p => p.id === project.id);
@@ -66,11 +70,15 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
       }
     }
     store.record(snapshot);
+    void notifications.observe(snapshot);
+    snapshot.projectOrder = store.getProjectOrder();
     snapshot.historySince = store.historySince;
     for (const project of snapshot.projects) project.lastSeenAt = store.getLastSeen(project.id);
     monitor.config = store.getConfigs();
   });
-  const refresh = () => { monitor.config = store.getConfigs(); void monitor.scan(); };
+  monitor.snapshot.projectOrder = store.getProjectOrder();
+  const software = new SoftwareMonitor(store, () => ({ config: store.getConfigs(), snapshot: monitor.snapshot }), options.softwareNetwork ?? true, report => { void notifications.observeSoftware(report); });
+  const refresh = () => { monitor.config = store.getConfigs(); monitor.snapshot.projectOrder = store.getProjectOrder(); void monitor.scan(); };
   const server = Bun.serve({
     hostname: '127.0.0.1', port, idleTimeout: 30,
     async fetch(request, server) {
@@ -82,6 +90,20 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         if (!validMutation(request, csrfToken)) return json({ error: 'Сессия устарела или запрос пришёл с другого сайта. Обнови страницу.' }, 403);
         try {
           const input = await body(request);
+          if (request.method === 'PUT' && url.pathname === '/api/notifications') {
+            if (typeof input?.enabled !== 'boolean') throw new PanelError('Укажи enabled: true или false');
+            return json(notifications.setEnabled(input.enabled));
+          }
+          if (request.method === 'POST' && url.pathname === '/api/notifications/test') return json(await notifications.test());
+          if (request.method === 'POST' && url.pathname === '/api/software/refresh') { software.refresh(true); return json(software.report, 202); }
+          if (request.method === 'PUT' && url.pathname === '/api/software/network') {
+            if (typeof input?.enabled !== 'boolean') throw new PanelError('Укажи enabled: true или false');
+            software.setNetwork(input.enabled); return json(software.report);
+          }
+          if (request.method === 'PUT' && url.pathname === '/api/projects/order') {
+            const registry = store.reorderProjects(input?.projectOrder, input?.revision);
+            refresh(); return json(registry);
+          }
           if (request.method === 'PUT' && url.pathname === '/api/projects') {
             if (controls.busy(input?.project?.id)) throw new PanelError('Дождись завершения операции с проектом', 409);
             const registry = await store.saveProject(input?.project, input?.revision, () => {
@@ -104,11 +126,14 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
       }
       if (url.pathname === '/health') return json({ ok: true, name: 'Local Panel', version });
       if (url.pathname === '/api/session') return json({ csrfToken, version });
+      if (url.pathname === '/api/notifications') return json(notifications.report);
       if (url.pathname === '/api/projects') return json(store.getRegistry());
+      if (url.pathname === '/api/software') return json(software.report);
       if (url.pathname === '/api/history') {
         const hours = Number(url.searchParams.get('hours') ?? 24);
-        if (![1, 6, 24].includes(hours)) return json({ error: 'Допустимы 1, 6 или 24 часа' }, 400);
-        return json(store.history(url.searchParams.get('project') || undefined, hours));
+        if (![1, 6, 24, 168, 720].includes(hours)) return json({ error: 'Допустимы 1, 6, 24 часа, 7 или 30 дней' }, 400);
+        try { return json(store.history(url.searchParams.get('project') || undefined, hours, url.searchParams.get('service') || undefined, url.searchParams.get('actions') === '1')); }
+        catch (error) { return json({ error: error instanceof PanelError ? error.message : 'Не удалось прочитать историю' }, error instanceof PanelError ? error.status : 500); }
       }
       if (url.pathname === '/api/snapshot') return json(monitor.snapshot);
       if (url.pathname === '/api/logs') {
@@ -125,30 +150,12 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         catch (error) { return json({ error: error instanceof LogError ? error.message : 'Не удалось прочитать лог' }, error instanceof LogError ? error.status : 500); }
       }
       if (url.pathname === '/api/events') {
-        server.timeout(request, 0);
-        let publish: ((value: typeof monitor.snapshot) => void) | undefined;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            const encoder = new TextEncoder();
-            const cleanup = () => { if (publish) monitor.subscribers.delete(publish); };
-            publish = value => {
-              if (request.signal.aborted) { cleanup(); return; }
-              if ((controller.desiredSize ?? 0) <= 0) return;
-              try { controller.enqueue(encoder.encode(`event: snapshot\ndata: ${JSON.stringify(value)}\n\n`)); }
-              catch { cleanup(); }
-            };
-            monitor.subscribers.add(publish);
-            request.signal.addEventListener('abort', () => { cleanup(); try { controller.close(); } catch {} }, { once: true });
-            publish(monitor.snapshot);
-          },
-          cancel() { if (publish) monitor.subscribers.delete(publish); },
-        });
-        return new Response(stream, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
+        // Конечный SSE-ответ освобождает HTTP/1-слоты и сохраняет совместимость старых EventSource.
+        return new Response(`retry: ${monitor.snapshot.intervalMs}\nevent: snapshot\ndata: ${JSON.stringify(monitor.snapshot)}\n\n`, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
       }
       const staticFiles: Record<string, [string, string]> = {
-        '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+        '/': ['../dist/index.html', 'text/html; charset=utf-8'], '/app.js': ['../dist/app.js', 'text/javascript; charset=utf-8'],
         '/style.css': ['style.css', 'text/css; charset=utf-8'], '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
-        '/ui.js': ['ui.js', 'text/javascript; charset=utf-8'], '/history.js': ['history.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'],
       };
       const file = staticFiles[url.pathname];
       if (file) return new Response(Bun.file(resolve(ROOT, 'public', file[0])), { headers: { ...SECURITY_HEADERS, 'Content-Type': file[1] } });
@@ -157,10 +164,13 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
     error() { return json({ error: 'Внутренняя ошибка панели' }, 500); },
   });
   monitor.start();
+  void monitor.scan().then(() => { if (!stopping) software.start(); });
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    await software.stop();
     await monitor.stop();
+    await notifications.close();
     await controls.close();
     server.stop(true); store.close();
     process.removeListener('SIGTERM', stop); process.removeListener('SIGINT', stop);
@@ -168,7 +178,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
   console.log(`Local Panel: http://127.0.0.1:${server.port}`);
-  return { server, monitor, store, controls, stop };
+  return { server, monitor, store, controls, software, notifications, stop };
 }
 
 if (import.meta.main) await startServer();

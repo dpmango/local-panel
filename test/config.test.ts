@@ -20,9 +20,11 @@ test('accepts a bounded local config with missing logs and heartbeat glob', asyn
   project.services[0]!.url = 'http://127.0.0.1:8481/';
   project.services[0]!.probe = 'http://127.0.0.1:8481/health';
   project.services[0]!.activity = { heartbeat: '.local/logs/worker-*.health.json', heartbeatField: 'updated_at', maxAgeSeconds: 120, successLog: '.local/logs/worker-*.all.jsonl', successContains: 'JOB_DONE' };
+  project.services[0]!.logs = ['.local/logs/worker-*.important.jsonl'];
   const actual = await validateProject(project, root);
   expect(actual.services[0]!.activity?.heartbeat).toBe('.local/logs/worker-*.health.json');
   expect(actual.services[0]!.activity?.successLog).toBe('.local/logs/worker-*.all.jsonl');
+  expect(actual.services[0]!.logs).toEqual(['.local/logs/worker-*.important.jsonl']);
   expect(actual.favorite).toBe(false);
 });
 
@@ -48,7 +50,7 @@ test('rejects nonlocal URLs, unsafe labels, duplicate IDs and invalid activity s
     const input = structuredClone(project); input.services[0]!.probe = url;
     await expect(validateProject(input, root)).rejects.toThrow();
   }
-  for (const changes of [{ launchd: 'bad/label' }, { control: true }, { activity: { heartbeat: 'dir*/worker.json' } }, { activity: { heartbeat: 'worker.json', heartbeatField: 'a.b' } }, { activity: { heartbeat: 'worker.json', maxAgeSeconds: 1 } }, { activity: { successLog: 'dir*/worker.jsonl', successContains: 'JOB_DONE' } }, { activity: { successLog: 'worker-**.jsonl', successContains: 'JOB_DONE' } }, { logs: ['worker-*.jsonl'] }, { logs: Array(25).fill('server.log') }]) {
+  for (const changes of [{ launchd: 'bad/label' }, { control: true }, { activity: { heartbeat: 'dir*/worker.json' } }, { activity: { heartbeat: 'worker.json', heartbeatField: 'a.b' } }, { activity: { heartbeat: 'worker.json', maxAgeSeconds: 1 } }, { activity: { successLog: 'dir*/worker.jsonl', successContains: 'JOB_DONE' } }, { activity: { successLog: 'worker-**.jsonl', successContains: 'JOB_DONE' } }, { logs: ['dir*/worker.jsonl'] }, { logs: ['worker-**.jsonl'] }, { logs: Array(25).fill('server.log') }]) {
     const input = structuredClone(project); Object.assign(input.services[0]!, changes);
     await expect(validateProject(input, root)).rejects.toThrow();
   }

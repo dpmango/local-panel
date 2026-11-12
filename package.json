@@ -1,10 +1,22 @@
 {
   "name": "local-panel",
-  "version": "0.2.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "bun src/server.ts",
-    "test": "bun test"
+    "build": "bun run typecheck && vite build && bun run build:notifications",
+    "build:notifications": "bun scripts/build-notifications.ts",
+    "dev": "vite build --watch",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.19"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vite-plugin-solid": "^2.11.16"
   }
 }

@@ -3,10 +3,11 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { PanelError } from './errors.ts';
-import { isSafeRelativePath, validateProject } from './config.ts';
-import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, Snapshot } from './types.ts';
+import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts';
+import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, ResourcePeaks, Snapshot } from './types.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
+const RESOURCE_RETENTION = 30 * DAY;
 const SAMPLE_INTERVAL = 30_000;
 const OWN_ROOT = resolve(import.meta.dir, '..');
 type EventInput = { projectId?: string | null; serviceId?: string | null; kind: string; level: 'info' | 'warning' | 'error'; message: string };
@@ -21,7 +22,7 @@ export class Store {
   private baseline: Baseline | null;
   private collectorError: string | null;
 
-  constructor(dbPath: string, seed: ProjectConfig[] = [], options: { projectsRoot?: string } = {}) {
+  constructor(dbPath: string, seed: ProjectConfig[] | (() => ProjectConfig[]) = [], options: { projectsRoot?: string } = {}) {
     this.projectsRoot = options.projectsRoot ?? resolve(homedir(), 'projects');
     if (dbPath !== ':memory:') mkdirSync(dirname(resolve(dbPath)), { recursive: true, mode: 0o700 });
     this.db = new Database(dbPath, { create: true, strict: true });
@@ -32,6 +33,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, config TEXT NOT NULL, last_seen INTEGER);
       CREATE TABLE IF NOT EXISTS samples (project_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, cpu REAL NOT NULL, memory INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(project_id,at));
       CREATE INDEX IF NOT EXISTS samples_at ON samples(at);
+      CREATE TABLE IF NOT EXISTS worker_samples (project_id TEXT NOT NULL, service_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, cpu REAL NOT NULL, memory INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(project_id,service_id,at));
+      CREATE INDEX IF NOT EXISTS worker_samples_at ON worker_samples(at);
+      CREATE TABLE IF NOT EXISTS resource_peaks (project_id TEXT PRIMARY KEY, since INTEGER NOT NULL, cpu REAL NOT NULL, cpu_at INTEGER NOT NULL, memory INTEGER NOT NULL, memory_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, project_id TEXT, service_id TEXT, kind TEXT NOT NULL, level TEXT NOT NULL, message TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS events_at ON events(at);
       CREATE INDEX IF NOT EXISTS events_project_at ON events(project_id,at);
@@ -39,8 +43,24 @@ export class Store {
     `);
     this.db.transaction(() => {
       if (this.meta('seeded')) return;
-      for (const project of seed) this.db.query('INSERT INTO projects(id,config) VALUES(?,?)').run(project.id, JSON.stringify({ ...project, source: project.source ?? 'configured' }));
+      for (const project of typeof seed === 'function' ? seed() : seed) this.db.query('INSERT INTO projects(id,config) VALUES(?,?)').run(project.id, JSON.stringify({ ...project, source: project.source ?? 'configured' }));
       this.setMeta('revision', '1'); this.setMeta('seeded', '1');
+    })();
+    this.db.transaction(() => {
+      const excluded = this.getConfigs().filter(project => project.source === 'discovered' && isTaskPath(project.path, this.projectsRoot));
+      if (!excluded.length) return;
+      for (const project of excluded) {
+        this.db.query('DELETE FROM projects WHERE id=?').run(project.id);
+        this.addEvent({ projectId: project.id, kind: 'project_excluded', level: 'info', message: `«${project.name}» (${project.path}): исключён из автообнаружения — временная папка work/tasks` });
+      }
+      const ids = new Set(excluded.map(project => project.id));
+      this.setMeta('project_order', JSON.stringify(this.getProjectOrder().filter(id => !ids.has(id))));
+      this.bump();
+    })();
+    this.db.transaction(() => {
+      if (this.meta('resource_peaks_seeded')) return;
+      for (const row of this.db.query("SELECT project_id,at,cpu,memory FROM samples WHERE status<>'unknown' ORDER BY at").all() as any[]) this.recordPeaks(row.project_id, row.cpu, row.memory, row.at);
+      this.setMeta('resource_peaks_seeded', '1');
     })();
     this.baseline = this.meta('baseline') ? JSON.parse(this.meta('baseline')!) : null;
     this.collectorError = this.meta('collector_error');
@@ -50,15 +70,45 @@ export class Store {
 
   private meta(key: string): string | null { return (this.db.query('SELECT value FROM meta WHERE key=?').get(key) as { value: string } | null)?.value ?? null; }
   private setMeta(key: string, value: string) { this.db.query('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
+  private recordPeaks(projectId: string, cpu: number, memory: number, at: number) {
+    this.db.query(`INSERT INTO resource_peaks(project_id,since,cpu,cpu_at,memory,memory_at) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(project_id) DO UPDATE SET
+      cpu_at=CASE WHEN excluded.cpu>resource_peaks.cpu THEN excluded.cpu_at ELSE resource_peaks.cpu_at END,
+      memory_at=CASE WHEN excluded.memory>resource_peaks.memory THEN excluded.memory_at ELSE resource_peaks.memory_at END,
+      cpu=MAX(resource_peaks.cpu,excluded.cpu), memory=MAX(resource_peaks.memory,excluded.memory)
+      WHERE excluded.cpu>resource_peaks.cpu OR excluded.memory>resource_peaks.memory`).run(projectId, at, cpu, at, memory, at);
+  }
+  private resourcePeaks(projectId: string): ResourcePeaks | null {
+    const row = this.db.query('SELECT * FROM resource_peaks WHERE project_id=?').get(projectId) as { since: number; cpu: number; cpu_at: number; memory: number; memory_at: number } | null;
+    return row ? { since: new Date(row.since).toISOString(), cpuPercent: { value: row.cpu, at: new Date(row.cpu_at).toISOString() }, memoryBytes: { value: row.memory, at: new Date(row.memory_at).toISOString() } } : null;
+  }
   private bump() { this.setMeta('revision', String(Number(this.meta('revision') ?? 0) + 1)); }
   private checkRevision(revision: number) {
     if (!Number.isSafeInteger(revision) || revision !== Number(this.meta('revision'))) throw new PanelError('Настройки уже изменились. Обнови список проектов и повтори изменение.', 409);
   }
   get historySince(): string | null { return this.meta('history_since'); }
+  getSoftwareState(): import('./software-types.ts').SoftwareReport | null { const value = this.meta('software'); return value ? JSON.parse(value) : null; }
+  saveSoftwareState(report: import('./software-types.ts').SoftwareReport) { this.setMeta('software', JSON.stringify({ ...report, checking: false })); }
+  getNotificationState(): import('./types.ts').NotificationState | null { const value = this.meta('notifications'); return value ? JSON.parse(value) : null; }
+  saveNotificationState(state: import('./types.ts').NotificationState) { this.setMeta('notifications', JSON.stringify(state)); }
+  getCveNotificationKeys(): string[] | null { const value = this.meta('notification_cves'); return value ? JSON.parse(value) : null; }
+  saveCveNotificationKeys(keys: string[]) { this.setMeta('notification_cves', JSON.stringify(keys)); }
   getOpenIssues(): Issue[] { return Object.entries(this.baseline?.issues ?? {}).map(([id, issue]) => ({ ...issue, id, since: issue.since ?? this.historySince ?? new Date().toISOString() })); }
   getLastSeen(projectId: string): string | null { const at = this.lastSeen.get(projectId); return at === undefined ? null : new Date(at).toISOString(); }
   getConfigs(): ProjectConfig[] { return (this.db.query('SELECT config FROM projects ORDER BY rowid').all() as { config: string }[]).map(row => JSON.parse(row.config)); }
-  getRegistry(): Registry { return { revision: Number(this.meta('revision')), projects: this.getConfigs() }; }
+  getProjectOrder(): string[] { return JSON.parse(this.meta('project_order') ?? '[]'); }
+  getRegistry(): Registry { return { revision: Number(this.meta('revision')), projects: this.getConfigs(), projectOrder: this.getProjectOrder() }; }
+
+  reorderProjects(input: unknown, revision: number): Registry {
+    this.db.transaction(() => {
+      this.checkRevision(revision);
+      const ids = new Set(this.getConfigs().map(project => project.id));
+      if (!Array.isArray(input) || input.length !== ids.size || new Set(input).size !== ids.size || input.some(id => typeof id !== 'string' || !ids.has(id))) throw new PanelError('Передай полный список проектов без повторов');
+      this.setMeta('project_order', JSON.stringify(input));
+      this.bump();
+    })();
+    return this.getRegistry();
+  }
 
   async saveProject(input: unknown, revision: number, beforeCommit?: () => void): Promise<Registry> {
     const project = await validateProject(input, this.projectsRoot);
@@ -70,10 +120,22 @@ export class Store {
         const labels = new Set(other.services.map(s => s.launchd).filter(Boolean));
         if (project.services.some(s => s.launchd && labels.has(s.launchd))) throw new PanelError('Этот LaunchAgent уже связан с другим проектом', 409);
       }
-      const existed = !!this.db.query('SELECT id FROM projects WHERE id=?').get(project.id);
+      const previous = this.getConfigs().find(p => p.id === project.id);
+      const changes: string[] = [];
+      if (previous) {
+        if (!!previous.archived !== !!project.archived) changes.push(project.archived ? 'перемещён в архив' : 'возвращён из архива');
+        if (!!previous.hidden !== !!project.hidden) changes.push(project.hidden ? 'скрыт' : 'показан');
+        if (!!previous.favorite !== !!project.favorite) changes.push(project.favorite ? 'добавлен в избранное' : 'убран из избранного');
+        if (!!previous.quiet !== !!project.quiet) changes.push(project.quiet ? 'уведомления выключены' : 'уведомления включены');
+        if (previous.name !== project.name) changes.push(`имя: «${previous.name}» → «${project.name}»`);
+        if (previous.path !== project.path) changes.push(`папка: ${previous.path} → ${project.path}`);
+        if ((previous.group || '') !== (project.group || '')) changes.push(`группа: «${previous.group || 'без группы'}» → «${project.group || 'без группы'}»`);
+        if (JSON.stringify(previous.stack) !== JSON.stringify(project.stack)) changes.push('изменён стек');
+        if (JSON.stringify(previous.services) !== JSON.stringify(project.services)) changes.push('изменены настройки компонентов');
+      }
       this.db.query('INSERT INTO projects(id,config) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config').run(project.id, JSON.stringify(project));
       this.bump();
-      this.addEvent({ projectId: project.id, kind: 'project_configured', level: 'info', message: existed ? 'Настройки проекта обновлены' : 'Проект добавлен в панель' });
+      this.addEvent({ projectId: project.id, kind: 'project_configured', level: 'info', message: `«${project.name}» (${project.path}): ${previous ? changes.join('; ') || 'настройки сохранены без изменений' : 'добавлен в панель'}` });
     })();
     return this.getRegistry();
   }
@@ -81,10 +143,12 @@ export class Store {
   deleteProject(id: string, revision: number): Registry {
     this.db.transaction(() => {
       this.checkRevision(revision);
-      if (!this.db.query('SELECT id FROM projects WHERE id=?').get(id)) throw new PanelError('Проект не найден', 404);
+      const project = this.getConfigs().find(p => p.id === id);
+      if (!project) throw new PanelError('Проект не найден', 404);
       this.db.query('DELETE FROM projects WHERE id=?').run(id);
+      this.setMeta('project_order', JSON.stringify(this.getProjectOrder().filter(projectId => projectId !== id)));
       this.bump();
-      this.addEvent({ projectId: id, kind: 'project_removed', level: 'info', message: 'Настройка проекта удалена из панели' });
+      this.addEvent({ projectId: id, kind: 'project_removed', level: 'info', message: `«${project.name}» (${project.path}): удалён из панели` });
     })();
     this.lastSeen.delete(id);
     return this.getRegistry();
@@ -100,6 +164,8 @@ export class Store {
       service.expected = expected;
       this.db.query('UPDATE projects SET config=? WHERE id=?').run(JSON.stringify(project), projectId);
       this.bump();
+      const names = { running: 'должен работать', stopped: 'должен быть остановлен', manual: 'ручной режим' };
+      this.addEvent({ projectId, serviceId: qualifiedServiceId, kind: 'project_expected_changed', level: 'info', message: `«${project.name}» (${project.path}): ${service.name} — ${names[expected]}` });
     })();
     return this.getRegistry();
   }
@@ -113,9 +179,9 @@ export class Store {
     let changed = false;
     const existing = this.getConfigs();
     for (const project of snapshot.projects) {
-      if (project.source !== 'discovered' || resolve(project.path) === OWN_ROOT) continue;
+      if (resolve(project.path) === OWN_ROOT || (project.source === 'discovered' && isTaskPath(project.path, this.projectsRoot))) continue;
       let config = existing.find(p => p.id === project.id || p.path === project.path);
-      if (config && config.source !== 'discovered') continue;
+      if (!config && project.source !== 'discovered') continue;
       const fresh = !config;
       if (!config) config = { id: project.id, name: project.name, path: project.path, stack: [...project.stack], services: [], source: 'discovered', favorite: false, hidden: false, quiet: false, group: '' };
       let projectChanged = fresh;
@@ -129,7 +195,8 @@ export class Store {
       }
       if (projectChanged) {
         this.db.query('INSERT INTO projects(id,config,last_seen) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config').run(config.id, JSON.stringify(config), now);
-        if (fresh) { existing.push(config); this.addEvent({ projectId: config.id, kind: 'project_discovered', level: 'info', message: 'Новый локальный проект обнаружен' }, now); }
+        if (fresh) existing.push(config);
+        this.addEvent({ projectId: config.id, kind: fresh ? 'project_discovered' : 'project_services_discovered', level: 'info', message: `«${config.name}» (${config.path}): ${fresh ? 'обнаружен автоматически' : 'автоматически добавлены компоненты'}` }, now);
         changed = true;
       }
     }
@@ -151,6 +218,7 @@ export class Store {
       this.discoveries(snapshot, now);
       const next: Baseline = { services: {}, issues: {}, resumedAt: snapshot.resumedAt ?? null };
       for (const project of snapshot.projects) {
+        if (project.status !== 'unknown') this.recordPeaks(project.id, project.cpuPercent, project.memoryBytes, now);
         if (project.services.some(s => s.pids.length)) this.lastSeen.set(project.id, now);
         for (const service of project.services) {
           next.services[service.id] = { projectId: project.id, name: service.name, status: service.status, pid: service.pids[0] ?? null, ports: JSON.stringify(service.endpoints.map(e => [e.port, [...e.addresses].sort()]).sort((a, b) => Number(a[0]) - Number(b[0]))) };
@@ -159,6 +227,9 @@ export class Store {
         const previous = this.lastSample.get(project.id);
         if (previous === undefined || now < previous || now - previous >= SAMPLE_INTERVAL) {
           this.db.query('INSERT OR IGNORE INTO samples(project_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?)').run(project.id, project.name, now, project.cpuPercent, project.memoryBytes, project.status);
+          for (const service of project.services.filter(service => service.workerTasks)) {
+            this.db.query('INSERT OR IGNORE INTO worker_samples(project_id,service_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?,?)').run(project.id, service.id, service.name, now, service.cpuPercent, service.memoryBytes, service.status);
+          }
           this.lastSample.set(project.id, now);
           this.db.query('UPDATE projects SET last_seen=? WHERE id=?').run(this.lastSeen.get(project.id) ?? null, project.id);
         }
@@ -184,26 +255,41 @@ export class Store {
   }
 
   private prune(now: number) {
-    this.db.query('DELETE FROM samples WHERE at<?').run(now - DAY);
-    this.db.query('DELETE FROM events WHERE at<?').run(now - DAY);
+    this.db.query('DELETE FROM samples WHERE at<?').run(now - RESOURCE_RETENTION);
+    this.db.query('DELETE FROM worker_samples WHERE at<?').run(now - RESOURCE_RETENTION);
+    this.db.query("DELETE FROM events WHERE at<? AND kind NOT GLOB 'project_*'").run(now - DAY);
     this.db.query('DELETE FROM operations WHERE at<? OR id IN (SELECT id FROM operations ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 1000)').run(now - DAY);
   }
 
-  history(projectId: string | undefined, hours = 24): History {
-    if (![1, 6, 24].includes(hours)) throw new PanelError('История доступна за 1, 6 или 24 часа');
+  history(projectId: string | undefined, hours = 24, serviceId?: string, projectActions = false): History {
+    if (![1, 6, 24, 168, 720].includes(hours)) throw new PanelError('История доступна за 1, 6, 24 часа, 7 или 30 дней');
+    if (serviceId && !projectId) throw new PanelError('Для истории компонента укажите проект');
     const to = Date.now(), from = to - hours * 60 * 60 * 1000;
+    const bucketMs = hours > 24 ? 60 * 60 * 1000 : 60000;
     const series: History['series'] = [];
     if (projectId) {
-      const rows = this.db.query(`SELECT (s.at / 60000) * 60000 AS at, AVG(s.cpu) AS cpu, AVG(s.memory) AS memory, MAX(s.name) AS name,
-        (SELECT latest.status FROM samples latest WHERE latest.project_id=s.project_id AND latest.at/60000=s.at/60000 AND latest.at<=? ORDER BY latest.at DESC LIMIT 1) AS status
-        FROM samples s WHERE s.project_id=? AND s.at>=? AND s.at<=? GROUP BY s.at / 60000 ORDER BY at`).all(to, projectId, from, to) as any[];
-      const name = this.getConfigs().find(p => p.id === projectId)?.name ?? rows.at(-1)?.name ?? projectId;
-      series.push({ projectId, name, points: rows.map(r => ({ at: new Date(r.at).toISOString(), cpuPercent: Math.round(r.cpu * 10) / 10, memoryBytes: Math.round(r.memory), status: r.status })) });
+      const table = serviceId ? 'worker_samples' : 'samples';
+      const scope = serviceId ? 'project_id=? AND service_id=?' : 'project_id=?';
+      const latestScope = serviceId ? 'latest.project_id=? AND latest.service_id=?' : 'latest.project_id=?';
+      const ids = serviceId ? [projectId, serviceId] : [projectId];
+      const cpu = serviceId ? "CASE WHEN status<>'unknown' THEN cpu END" : 'cpu';
+      const memory = serviceId ? "CASE WHEN status<>'unknown' THEN memory END" : 'memory';
+      const rows = this.db.query(`WITH buckets AS (
+        SELECT (at / ?) * ? AS at, AVG(${cpu}) AS cpu, AVG(${memory}) AS memory, MAX(${cpu}) AS cpu_max, MAX(${memory}) AS memory_max, MAX(name) AS name, MAX(at) AS latest_at
+        FROM ${table} WHERE ${scope} AND at>=? AND at<=? GROUP BY at / ?
+      ) SELECT buckets.*, latest.status FROM buckets
+        JOIN ${table} latest ON ${latestScope} AND latest.at=buckets.latest_at ORDER BY buckets.at`).all(bucketMs, bucketMs, ...ids, from, to, bucketMs, ...ids) as any[];
+      const project = this.getConfigs().find(p => p.id === projectId);
+      const name = (serviceId ? project?.services.find(s => `${projectId}:${s.id}` === serviceId)?.name : project?.name) ?? rows.at(-1)?.name ?? serviceId ?? projectId;
+      series.push({ projectId, ...(serviceId ? { serviceId } : {}), name, peaks: serviceId ? null : this.resourcePeaks(projectId), points: rows.map(r => ({ at: new Date(r.at).toISOString(), cpuPercent: Math.round(r.cpu * 10) / 10, memoryBytes: Math.round(r.memory), maxCpuPercent: r.cpu_max, maxMemoryBytes: r.memory_max, status: r.status })) });
     }
-    const rows = (projectId
-      ? this.db.query('SELECT * FROM events WHERE project_id=? AND at>=? AND at<=? ORDER BY at DESC,id DESC LIMIT 200').all(projectId, from, to)
-      : this.db.query('SELECT * FROM events WHERE at>=? AND at<=? ORDER BY at DESC,id DESC LIMIT 200').all(from, to)) as any[];
-    return { since: this.historySince, from: new Date(from).toISOString(), to: new Date(to).toISOString(), series, events: rows.map(r => ({ id: r.id, at: new Date(r.at).toISOString(), projectId: r.project_id, serviceId: r.service_id, kind: r.kind, level: r.level, message: r.message })) };
+    const filter = projectActions ? " AND kind GLOB 'project_*'" : '';
+    const rows = (serviceId
+      ? this.db.query(`SELECT * FROM events WHERE project_id=? AND service_id=? AND at>=? AND at<=?${filter} ORDER BY at DESC,id DESC LIMIT 200`).all(projectId!, serviceId, from, to)
+      : projectId
+      ? this.db.query(`SELECT * FROM events WHERE project_id=? AND at>=? AND at<=?${filter} ORDER BY at DESC,id DESC LIMIT 200`).all(projectId, from, to)
+      : this.db.query(`SELECT * FROM events WHERE at>=? AND at<=?${filter} ORDER BY at DESC,id DESC LIMIT 200`).all(from, to)) as any[];
+    return { since: this.historySince, from: new Date(from).toISOString(), to: new Date(to).toISOString(), bucketMs, series, events: rows.map(r => ({ id: r.id, at: new Date(r.at).toISOString(), projectId: r.project_id, serviceId: r.service_id, kind: r.kind, level: r.level, message: r.message })) };
   }
 
   getOperation(operationId: string): ControlOutcome | null {

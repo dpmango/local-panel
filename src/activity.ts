@@ -1,33 +1,9 @@
-import { readdir, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, resolve, sep } from 'node:path';
-import { logTimestamp, parseLogLine, readProjectFile } from './logs.ts';
+import { latestProjectFile, logTimestamp, parseLogLine, readProjectFile } from './logs.ts';
 import type { Activity, ActivityConfig, Issue, ProjectConfig, Snapshot } from './types.ts';
+import { readOutreachWorkerTasks, readWorkerBinding } from './outreach-worker.ts';
 
-const FILE_CACHE_MS = 15000;
 const FAILURE_SAMPLES = 3;
 const RESUME_GRACE_MS = 15000;
-const latest = new Map<string, { checked: number; path: string | null }>();
-
-async function latestFile(root: string, pattern: string, now: number): Promise<string | null> {
-  const path = resolve(root, pattern);
-  if (!basename(path).includes('*')) return path;
-  const cached = latest.get(path);
-  if (cached && now - cached.checked < FILE_CACHE_MS) return cached.path;
-  const directory = await realpath(dirname(path));
-  const actualRoot = await realpath(root);
-  if (directory !== actualRoot && !directory.startsWith(actualRoot + sep)) throw new Error('Источник находится за пределами проекта');
-  const [prefix, suffix] = basename(path).split('*');
-  const names = (await readdir(directory)).filter(n => n.startsWith(prefix!) && n.endsWith(suffix!) && !n.startsWith('.env')).slice(0, 2000);
-  const candidates = await Promise.all(names.map(async name => {
-    const filename = resolve(directory, name);
-    const info = await stat(filename).catch(() => null);
-    return { filename, mtime: info?.isFile() ? info.mtimeMs : 0 };
-  }));
-  candidates.sort((a, b) => b.mtime - a.mtime);
-  const selected = candidates[0]?.mtime ? candidates[0]!.filename : null;
-  latest.set(path, { checked: now, path: selected });
-  return selected;
-}
 
 export async function readActivity(root: string, config: ActivityConfig | undefined, now = Date.now()): Promise<Activity> {
   if (!config?.heartbeat && !config?.successLog) return { state: 'not-configured', heartbeatAt: null, lastSuccessAt: null, detail: 'Источник активности не настроен' };
@@ -35,7 +11,7 @@ export async function readActivity(root: string, config: ActivityConfig | undefi
   let state: Activity['state'] = 'unknown', detail = 'Нет данных об активности';
   if (config.heartbeat) {
     try {
-      const path = await latestFile(root, config.heartbeat, now);
+      const path = await latestProjectFile(root, config.heartbeat, now);
       if (path) {
         const data = await readProjectFile({ root, path }, 64 * 1024, false);
         if (!data.missing) {
@@ -54,7 +30,7 @@ export async function readActivity(root: string, config: ActivityConfig | undefi
   }
   if (config.successLog && config.successContains) {
     try {
-      const path = await latestFile(root, config.successLog, now);
+      const path = await latestProjectFile(root, config.successLog, now);
       if (path) {
         const data = await readProjectFile({ root, path }, 256 * 1024);
         for (const line of data.text.split(/\r?\n/)) {
@@ -73,7 +49,7 @@ export class HealthTracker {
   private failures = new Map<string, number>();
   private active = new Map<string, Issue>();
   private successes = new Map<string, string>();
-  constructor(issues: Issue[] = []) { for (const issue of issues) this.active.set(issue.id, issue); }
+  constructor(issues: Issue[] = [], private readonly workerBinding = readWorkerBinding()) { for (const issue of issues) this.active.set(issue.id, issue); }
 
   async enrich(snapshot: Snapshot, config: ProjectConfig[], now = Date.now()) {
     if (!this.lastScan) this.graceUntil = now + RESUME_GRACE_MS;
@@ -84,12 +60,13 @@ export class HealthTracker {
     const activeKeys = new Set<string>();
     for (const project of snapshot.projects) {
       const pc = config.find(p => p.id === project.id);
-      Object.assign(project, { favorite: pc?.favorite ?? false, hidden: pc?.hidden ?? false, group: pc?.group ?? '', quiet: pc?.quiet ?? false });
+      Object.assign(project, { favorite: pc?.favorite ?? false, hidden: pc?.hidden ?? false, archived: pc?.archived ?? false, group: pc?.group ?? '', quiet: pc?.quiet ?? false });
       project.issues = [];
       for (const service of project.services) {
         const sc = pc?.services.find(s => `${pc.id}:${s.id}` === service.id);
         service.expected = sc?.expected ?? 'manual';
         service.activity = await readActivity(project.path, sc?.activity, now);
+        if (this.workerBinding?.projectId === project.id && sc?.launchd === this.workerBinding.launchd) service.workerTasks = await readOutreachWorkerTasks(project.path, service.pids, now);
         if (service.activity.lastSuccessAt) this.successes.set(service.id, service.activity.lastSuccessAt);
         else service.activity.lastSuccessAt = this.successes.get(service.id) ?? null;
         service.issues = [];
@@ -117,6 +94,6 @@ export class HealthTracker {
       project.status = !active ? 'stopped' : unexpected ? 'partial' : 'running';
     }
     for (const key of this.active.keys()) if (!activeKeys.has(key)) { this.active.delete(key); this.failures.delete(key); }
-    snapshot.issues = snapshot.projects.filter(p => !p.hidden).flatMap(p => p.issues ?? []);
+    snapshot.issues = snapshot.projects.filter(p => !p.hidden && !p.archived).flatMap(p => p.issues ?? []);
   }
 }

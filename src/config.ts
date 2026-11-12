@@ -41,6 +41,11 @@ function localUrl(value: unknown, label: string): string | undefined {
   return url.toString();
 }
 function within(path: string, root: string): boolean { return path.startsWith(root + sep); }
+export function isTaskPath(path: string, projectsRoot = resolve(homedir(), 'projects')): boolean {
+  const tasks = resolve(projectsRoot, 'work/tasks');
+  const actual = resolve(path);
+  return actual === tasks || within(actual, tasks);
+}
 export function noEnv(path: string): boolean { return !path.split(sep).some(part => part.toLowerCase().startsWith('.env')); }
 
 export function isSafeRelativePath(value: string): boolean {
@@ -112,6 +117,7 @@ export async function validateProject(input: unknown, projectsRoot = resolve(hom
     stack: [...new Set(data.stack.map(v => text(v, 'Технология', 80)!))], services: [],
     source: data.source === 'discovered' ? 'discovered' : 'configured',
     favorite: flag(data.favorite, 'Избранное'), hidden: flag(data.hidden, 'Скрыть'), quiet: flag(data.quiet, 'Без уведомлений'),
+    archived: flag(data.archived, 'Архив'),
     group: text(data.group, 'Группа', 80, true) ?? '',
   };
   const ids = new Set<string>(), labels = new Set<string>();
@@ -140,7 +146,7 @@ export async function validateProject(input: unknown, projectsRoot = resolve(hom
     if (item.logs !== undefined) {
       if (!Array.isArray(item.logs) || item.logs.length > 24) throw new PanelError('Укажи не более 24 источников логов');
       service.logs = [];
-      for (const log of item.logs) service.logs.push(await confinedPath(path, log, 'Лог'));
+      for (const log of item.logs) service.logs.push(await confinedPath(path, log, 'Лог', 'log'));
       service.logs = [...new Set(service.logs)];
       logCount += service.logs.length;
       if (logCount > 24) throw new PanelError('Укажи не более 24 источников логов в проекте');

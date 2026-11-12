@@ -9,6 +9,34 @@ test('inherited socket preserves both PIDs but removes duplicate lsof records', 
   expect(descendants(999, ps)).toEqual([]);
 });
 
+test('configured log patterns follow the latest instance without changing source identity', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { mkdtemp, writeFile, realpath, rm, utimes } from 'node:fs/promises';
+    import { tmpdir } from 'node:os';
+    import { join } from 'node:path';
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'panel-glob-')));
+    let now = Date.now(); Date.now = () => now;
+    Bun.spawn = () => ({ stdout: new Blob(['']).stream(), exited: Promise.resolve(0), kill() {} });
+    const monitor = new Monitor([{ id: 'p', name: 'Project', path: root, stack: [], services: [{ id: 'worker', name: 'Worker', kind: 'worker', runtime: 'Python', logs: ['worker-*.jsonl'] }] }]);
+    try {
+      await writeFile(join(root, 'worker-old.jsonl'), 'old'); await utimes(join(root, 'worker-old.jsonl'), 1, 1);
+      await monitor.scan(); const first = monitor.snapshot.projects[0].services[0].logs[0];
+      await writeFile(join(root, 'worker-new.jsonl'), 'new'); now += 20000;
+      await monitor.scan(); const next = monitor.snapshot.projects[0].services[0].logs[0];
+      console.log(JSON.stringify({ sameId: first.id === next.id, labels: [first.label, next.label], current: monitor.logFiles.get(next.id).path }));
+    } finally { await monitor.stop(); await rm(root, { recursive: true, force: true }); }
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  const result = JSON.parse(output);
+  expect(result.sameId).toBe(true);
+  expect(result.labels).toEqual(['worker-old.jsonl', 'worker-new.jsonl']);
+  expect(result.current.endsWith('/worker-new.jsonl')).toBe(true);
+});
+
 test('autodiscovery groups inherited sockets across a multi-port process tree', async () => {
   const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
   const fixture = `
@@ -63,4 +91,201 @@ test('collector failures and recovery reach the history recorder', async () => {
   const output = await child.stdout.text(), error = await child.stderr.text();
   expect(await child.exited, error).toBe(0);
   expect(JSON.parse(output)).toEqual({ callbacks: 3, preserved: true, kinds: ['monitor_error', 'monitor_recovered'] });
+});
+
+test('excludes work/tasks listeners, portless workers and saved discoveries without excluding sibling paths', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { homedir } from 'node:os';
+    const root = homedir() + '/projects/';
+    const paths = ['work/tasks/run/copy', 'work/tasks/run', 'work/tasks', 'work/tasks-other', 'panel-outside-fixture'];
+    const ps = paths.map((_, i) => (100 + i) + ' 1 1.0 1000 01:00 /bin/python').join('\\n');
+    const commands = paths.map((_, i) => (100 + i) + ' python worker.py').join('\\n');
+    const files = paths.map((path, i) => 'p' + (100 + i) + '\\nfcwd\\ntDIR\\nn' + root + path + '\\n').join('');
+    Bun.spawn = args => ({
+      stdout: new Blob([args[0] === '/bin/ps' ? args.includes('pid=,args=') ? commands : ps : args.includes('cwd,1,2') ? files : 'p100\\ncpython\\nn127.0.0.1:8481\\n']).stream(),
+      exited: Promise.resolve(0), kill() {}
+    });
+    const monitor = new Monitor([{ id: 'old', name: 'Old discovery', path: root + paths[0], source: 'discovered', stack: [], services: [] }]);
+    await monitor.scan();
+    console.log(JSON.stringify({ error: monitor.snapshot.error, paths: monitor.snapshot.projects.map(project => project.path).sort(), taskPortProject: monitor.snapshot.ports.find(port => port.port === 8481)?.projectId ?? null }));
+    await monitor.stop();
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  const root = (await import('node:os')).homedir() + '/projects/';
+  expect(JSON.parse(output)).toEqual({ error: null, paths: [root + 'panel-outside-fixture', root + 'work'].sort(), taskPortProject: null });
+});
+
+test('discovers portless workers, preserves identity on restart and excludes tools and owned children', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const store = new URL('../src/store.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { Store } from ${JSON.stringify(store)};
+    import { homedir } from 'node:os';
+    const root = homedir() + '/projects/';
+    const configured = { id: 'known', name: 'Known', path: root + 'panel-known-fixture', stack: [], services: [], source: 'configured' };
+    const owned = { id: 'owned', name: 'Owned', path: root + 'panel-owned-fixture', stack: [], services: [{ id: 'worker', name: 'Worker', kind: 'worker', runtime: 'Python', launchd: 'fixture.worker' }] };
+    const store = new Store(':memory:', [configured, owned]);
+    let phase = 0;
+    Bun.spawn = args => {
+      const pid = phase ? 110 : 100;
+      const rows = [
+        ...(phase < 2 ? [[pid, 1, '/usr/local/bin/node', 'node worker.js', 'panel-worker-fixture'], [pid + 1, pid, '/bin/python', 'python child.py', 'panel-worker-fixture']] : []),
+        [200, 1, '/bin/zsh', 'zsh', 'panel-tools-fixture'],
+        [201, 1, '/Applications/Codex.app/node', 'node helper.js', 'panel-tools-fixture'],
+        [202, 1, '/usr/local/bin/node', 'node /tools/mcp/server.js', 'panel-tools-fixture'],
+        [203, 1, '/usr/local/bin/node', 'node outside.js', null],
+        [204, 1, '/usr/bin/curl', 'curl http://127.0.0.1', 'panel-tools-fixture'],
+        [300, 1, '/bin/python', 'python owned.py', 'panel-owned-fixture'],
+        [301, 300, '/bin/python', 'python child.py', 'panel-owned-fixture'],
+        [400, 1, '/usr/local/bin/node', 'node server.js', 'panel-listener-fixture'],
+        [401, 400, '/bin/python', 'python helper.py', 'panel-listener-fixture'],
+        [500, 1, '/bin/python', 'python worker.py', 'panel-known-fixture']
+      ];
+      const ps = rows.map(([id, parent, exe]) => id + ' ' + parent + ' 1.0 1000 01:00 ' + exe).join('\\n');
+      const commands = rows.map(([id, , , cmd]) => id + ' ' + cmd).join('\\n');
+      const files = rows.map(([id, , , , dir]) => 'p' + id + '\\nfcwd\\ntDIR\\nn' + (dir ? root + dir : '/tmp/outside') + '\\nf1w\\ntREG\\nn' + root + (dir || 'unused') + '/worker.log\\n').join('');
+      const sockets = 'p400\\ncnode\\nn127.0.0.1:8481\\n' + (phase === 1 ? 'p110\\ncnode\\nn127.0.0.1:8482\\n' : '');
+      const output = args[0] === '/bin/launchctl' ? 'pid = 300' : args[0] === '/bin/ps' ? args.includes('pid=,args=') ? commands : ps : args.includes('cwd,1,2') ? files : sockets;
+      return { stdout: new Blob([output]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const scan = async () => {
+      const monitor = new Monitor(store.getConfigs(), async state => store.record(state));
+      await monitor.scan(); await monitor.stop();
+      if (monitor.snapshot.error) throw new Error(monitor.snapshot.error);
+      return monitor.snapshot.projects;
+    };
+    const first = await scan();
+    const worker = first.find(p => p.name === 'panel-worker-fixture');
+    const identity = worker.services[0].id;
+    phase = 1; const restarted = (await scan()).find(p => p.id === worker.id);
+    phase = 2; const stopped = (await scan()).find(p => p.id === worker.id);
+    console.log(JSON.stringify({
+      names: first.map(p => p.name).sort(),
+      first: { status: worker.status, pids: worker.services[0].pids, ports: worker.services[0].endpoints, logs: worker.services[0].logs.map(l => l.label) },
+      restarted: { sameId: restarted.services[0].id === identity, count: restarted.services.length, status: restarted.status, pids: restarted.services[0].pids, ports: restarted.services[0].endpoints.map(e => e.port) },
+      stopped: { count: stopped.services.length, status: stopped.status, pids: stopped.services[0].pids },
+      listener: first.find(p => p.name === 'panel-listener-fixture').services.map(s => s.pids),
+      owned: first.find(p => p.id === 'owned').services.map(s => s.pids),
+      known: store.getConfigs().find(p => p.id === 'known').services.length
+    }));
+    store.close();
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  expect(JSON.parse(output)).toEqual({
+    names: ['Known', 'Owned', 'panel-listener-fixture', 'panel-worker-fixture'],
+    first: { status: 'running', pids: [100, 101], ports: [], logs: ['worker.log'] },
+    restarted: { sameId: true, count: 1, status: 'running', pids: [110, 111], ports: [8482] },
+    stopped: { count: 1, status: 'stopped', pids: [] },
+    listener: [[400, 401]], owned: [[300, 301]], known: 1,
+  });
+});
+
+test('saved discoveries yield to main services without losing an independent process of the same runtime', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const store = new URL('../src/store.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { Store } from ${JSON.stringify(store)};
+    import { homedir } from 'node:os';
+    const root = homedir() + '/projects/panel-dedup-fixture';
+    const project = { id: 'known', name: 'Known', path: root, stack: [], services: [] };
+    const store = new Store(':memory:', [project]);
+    let listening = false;
+    const rows = [[100, 1, 'python'], [101, 100, 'python'], [200, 1, 'python'], [300, 1, 'bun'], [301, 300, 'bun']];
+    Bun.spawn = args => {
+      const ps = rows.map(([pid, parent, exe]) => pid + ' ' + parent + ' 1.0 1000 01:00 /bin/' + exe).join('\\n');
+      const commands = rows.map(([pid, , exe]) => pid + ' ' + exe + ' server.js').join('\\n');
+      const files = rows.map(([pid]) => 'p' + pid + '\\nfcwd\\ntDIR\\nn' + root + '\\n').join('');
+      const sockets = listening ? 'p100\\ncpython\\nn127.0.0.1:8048\\np101\\ncpython\\nn127.0.0.1:8048\\np300\\ncbun\\nn127.0.0.1:3048\\n' : '';
+      const output = args[0] === '/bin/launchctl' ? 'pid = ' + (args.at(-1).endsWith('fixture.api') ? 100 : 300) : args[0] === '/bin/ps' ? args.includes('pid=,args=') ? commands : ps : args.includes('cwd,1,2') ? files : sockets;
+      return { stdout: new Blob([output]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const initial = new Monitor([project], async snapshot => store.record(snapshot));
+    await initial.scan(); await initial.stop();
+    const discovered = store.getConfigs()[0].services;
+    const services = [...discovered,
+      { id: 'pid-100', name: 'Python', kind: 'discovered', runtime: 'Python', port: 8048 },
+      { id: 'web', name: 'Frontend', kind: 'web', runtime: 'Bun', port: 3048, launchd: 'fixture.web' },
+      { id: 'api', name: 'API', kind: 'api', runtime: 'Python', port: 8048, launchd: 'fixture.api' }
+    ];
+    listening = true;
+    const results = [];
+    for (const ordered of [services, [...services].reverse()]) {
+      const monitor = new Monitor([{ ...project, services: ordered }]);
+      await monitor.scan(); await monitor.stop();
+      if (monitor.snapshot.error) throw new Error(monitor.snapshot.error);
+      const current = monitor.snapshot.projects[0];
+      const pids = current.services.flatMap(s => s.pids);
+      results.push({
+        api: current.services.find(s => s.id === 'known:api').pids,
+        web: current.services.find(s => s.id === 'known:web').pids,
+        extra: current.services.filter(s => s.kind === 'discovered').map(s => ({ pids: s.pids, cpu: s.cpuPercent, memory: s.memoryBytes, ports: s.endpoints })),
+        duplicatePids: pids.length - new Set(pids).size,
+        cpu: current.cpuPercent, memory: current.memoryBytes,
+        ports: monitor.snapshot.ports.map(p => [p.port, p.serviceId])
+      });
+    }
+    console.log(JSON.stringify({ discovered: discovered.length, results }));
+    store.close();
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  const expected = {
+    api: [100, 101], web: [300, 301],
+    extra: [{ pids: [200], cpu: 1, memory: 1024000, ports: [] }],
+    duplicatePids: 0, cpu: 5, memory: 5120000,
+    ports: [[3048, 'known:web'], [8048, 'known:api']],
+  };
+  expect(JSON.parse(output)).toEqual({ discovered: 2, results: [expected, expected] });
+});
+
+test('owned database children get separate metrics across PID and port changes without claiming an independent database', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { homedir } from 'node:os';
+    const root = homedir() + '/projects/panel-database-fixture';
+    let phase = 0;
+    Bun.spawn = args => {
+      const rows = [[100, 1, 'node', 1000], [101, 100, 'node', 1000], [300, 1, 'mongod', 2000], ...(phase < 2 ? [[200 + phase, 100, 'mongod', 4096]] : [])];
+      const ps = rows.map(([pid, parent, exe, rss]) => pid + ' ' + parent + ' 1.0 ' + rss + ' 01:00 /opt/local/' + exe).join('\\n');
+      const commands = rows.map(([pid, , exe]) => pid + ' ' + exe).join('\\n');
+      const files = rows.map(([pid]) => 'p' + pid + '\\nfcwd\\ntDIR\\nn' + root + '\\n').join('');
+      const sockets = phase < 2 ? 'p' + (200 + phase) + '\\ncmongod\\nn127.0.0.1:' + (55000 + phase) + '\\n' : '';
+      const output = args[0] === '/bin/launchctl' ? 'pid = 100' : args[0] === '/bin/ps' ? args.includes('pid=,args=') ? commands : ps : args.includes('cwd,1,2') ? files : sockets;
+      return { stdout: new Blob([output]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const services = [
+      { id: 'api', name: 'API', kind: 'api', runtime: 'Node.js', launchd: 'fixture.api' },
+      { id: 'mongo', name: 'MongoDB', kind: 'database', runtime: 'MongoDB' }
+    ];
+    const results = [];
+    for (phase = 0; phase < 3; phase++) for (const ordered of [services, [...services].reverse()]) {
+      const monitor = new Monitor([{ id: 'p', name: 'Project', path: root, stack: [], services: ordered }]);
+      await monitor.scan(); await monitor.stop();
+      if (monitor.snapshot.error) throw new Error(monitor.snapshot.error);
+      const project = monitor.snapshot.projects[0], api = project.services.find(s => s.id === 'p:api'), mongo = project.services.find(s => s.id === 'p:mongo');
+      const pids = project.services.flatMap(s => s.pids);
+      results.push({ api: api.pids, apiMemory: api.memoryBytes, mongo: mongo.pids, mongoMemory: mongo.memoryBytes, mongoStatus: mongo.status,
+        ports: mongo.endpoints.map(e => e.port), independent: project.services.find(s => s.pids.includes(300)).pids,
+        duplicatePids: pids.length - new Set(pids).size, totalMemory: project.memoryBytes });
+    }
+    console.log(JSON.stringify(results));
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  expect(JSON.parse(output)).toEqual([0, 1, 2].flatMap(phase => Array(2).fill({
+    api: [100, 101], apiMemory: 2048000, mongo: phase < 2 ? [200 + phase] : [], mongoMemory: phase < 2 ? 4194304 : 0,
+    mongoStatus: phase < 2 ? 'listening' : 'stopped', ports: phase < 2 ? [55000 + phase] : [], independent: [300], duplicatePids: 0,
+    totalMemory: phase < 2 ? 8290304 : 4096000,
+  })));
 });

@@ -1,11 +1,34 @@
-import { open, realpath } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { open, readdir, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, resolve, sep } from 'node:path';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { LogEntry, Project, ProjectLog } from './types.ts';
 import { noEnv } from './config.ts';
 
 export const MAX_LOG_BYTES = 256 * 1024;
+const FILE_CACHE_MS = 15000;
+const latest = new Map<string, { checked: number; path: string | null }>();
+export async function latestProjectFile(root: string, pattern: string, now: number): Promise<string | null> {
+  const path = resolve(root, pattern);
+  if (!basename(path).includes('*')) return path;
+  const cached = latest.get(path);
+  if (cached && now - cached.checked < FILE_CACHE_MS) return cached.path;
+  const directory = await realpath(dirname(path));
+  const actualRoot = await realpath(root);
+  if (directory !== actualRoot && !directory.startsWith(actualRoot + sep)) throw new Error('Источник находится за пределами проекта');
+  const [prefix, suffix] = basename(path).split('*');
+  const names = (await readdir(directory)).filter(n => n.startsWith(prefix!) && n.endsWith(suffix!) && !n.startsWith('.env')).slice(0, 2000);
+  const candidates = await Promise.all(names.map(async name => {
+    const filename = resolve(directory, name);
+    const info = await stat(filename).catch(() => null);
+    return { filename, mtime: info?.isFile() ? info.mtimeMs : 0 };
+  }));
+  candidates.sort((a, b) => b.mtime - a.mtime);
+  const selected = candidates[0]?.mtime ? candidates[0]!.filename : null;
+  latest.set(path, { checked: now, path: selected });
+  return selected;
+}
+
 export type LogFile = { id: string; label: string; path: string; root: string };
 export class LogError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -110,7 +133,8 @@ export async function tailLog(source: LogFile, lines = 200, bytes = MAX_LOG_BYTE
   const data = await readProjectFile(source, bytes);
   const parts = redact(data.text).split(/\r?\n/);
   if (parts.at(-1) === '') parts.pop();
-  return { source: source.id, label: source.label, lines: parts.slice(-lines).map(line => line.slice(0, 8192)), truncated: data.truncated || parts.length > lines || parts.some(line => line.length > 8192), updatedAt: data.updatedAt, missing: data.missing };
+  const parsed = parseEntries(source, { id: '', name: 'Лог' }, parts.filter(Boolean).slice(-500), data.updatedAt);
+  return { source: source.id, label: source.label, lines: parts.slice(-lines).map(line => line.slice(0, 8192)), entries: parsed.entries.slice(-lines), truncated: data.truncated || parsed.truncated || parts.length > lines || parts.some(line => line.length > 8192), updatedAt: data.updatedAt, missing: data.missing };
 }
 
 export function logTimestamp(value: unknown): string | null {
@@ -119,9 +143,12 @@ export function logTimestamp(value: unknown): string | null {
     return Number.isFinite(n) && Number.isFinite(new Date(n).getTime()) ? new Date(n).toISOString() : null;
   }
   if (typeof value !== 'string') return null;
-  const match = value.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})/);
-  if (!match) return null;
-  const date = new Date(match[0]);
+  const iso = value.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})/);
+  const postgres = value.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?) (MSK|UTC|GMT|[+-]\d{2}:?\d{2})(?=\s|$)/);
+  const offset = postgres?.[3] === 'MSK' ? '+03:00' : /^(UTC|GMT)$/.test(postgres?.[3] ?? '') ? 'Z' : postgres?.[3];
+  const timestamp = postgres ? `${postgres[1]}T${postgres[2]}${offset}` : iso?.[0];
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
@@ -129,14 +156,40 @@ export function parseLogLine(line: string) {
   let record: Record<string, unknown> | null = null;
   try { const parsed = JSON.parse(line); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) record = parsed; } catch {}
   const at = logTimestamp(record?.occurred_at ?? record?.timestamp ?? record?.at ?? record?.ts ?? record?.time ?? line);
-  const levelText = String(record?.level ?? record?.severity ?? line).toLowerCase();
-  const level: LogEntry['level'] = /\berror\b|\bfatal\b|\bexception\b|\btraceback\b|\bfailed\b|\bfailure\b|job_error/.test(levelText) ? 'error' : /\bwarn(?:ing)?\b|job_partial/.test(levelText) ? 'warn' : /\binfo\b|\bdebug\b|\bready\b|\bstarted\b/.test(levelText) ? 'info' : 'unknown';
+  const postgres = line.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? \S+ \[(\d+)\] (?:db=\S* app=.*? )?(LOG|INFO|NOTICE|DEBUG[1-5]?|WARNING|ERROR|FATAL|PANIC|DETAIL|CONTEXT|STATEMENT|HINT):/);
+  const levelText = String(record?.level ?? record?.severity ?? postgres?.[2] ?? line).toLowerCase();
+  const level: LogEntry['level'] = /\berror\b|\bfatal\b|\bpanic\b|\bexception\b|\btraceback\b|\bfailed\b|\bfailure\b|job_error/.test(levelText) ? 'error' : /\bwarn(?:ing)?\b|job_partial/.test(levelText) ? 'warn' : /\binfo\b|\blog\b|\bnotice\b|\bdebug[1-5]?\b|\bready\b|\bstarted\b/.test(levelText) ? 'info' : 'unknown';
   let text = line;
   if (record) {
     const title = record.message ?? record.title ?? record.event ?? record.code;
     if (typeof title === 'string') text = `${record.code && record.code !== title ? `[${record.code}] ` : ''}${title}${record.stack ? `\n${record.stack}` : ''}`;
   }
-  return { at, level, text: redact(text.slice(0, 16384)), code: String(record?.code ?? record?.event ?? record?.name ?? '') };
+  return { at, level, text: redact(text.slice(0, 16384)), code: String(record?.code ?? record?.event ?? record?.name ?? ''), postgres: postgres ? { pid: postgres[1]!, kind: postgres[2]! } : null };
+}
+
+function parseEntries(source: Pick<LogFile, 'id' | 'label'>, service: { id: string; name: string }, rawLines: string[], fileUpdatedAt: string) {
+  const entries: LogEntry[] = [];
+  const postgresEntries = new Map<string, LogEntry>();
+  let previous: LogEntry | undefined, postgresBlock = false, truncated = false;
+  for (let index = 0; index < rawLines.length; index++) {
+    const raw = rawLines[index]!;
+    const parsed = parseLogLine(raw);
+    const postgresParent = parsed.postgres && /^(DETAIL|CONTEXT|STATEMENT|HINT)$/.test(parsed.postgres.kind) ? postgresEntries.get(parsed.postgres.pid) : undefined;
+    if (postgresParent?.at === parsed.at) { previous = postgresParent; postgresBlock = true; }
+    const continuation = Boolean(postgresParent && postgresParent.at === parsed.at) || postgresBlock && !parsed.postgres && /^\s/.test(raw) || !parsed.at && (/^\s+|^Traceback|^Caused by:|^During handling/.test(raw) || (previous?.level === 'error' && /^\w*(?:Error|Exception):/.test(raw)));
+    if (continuation && previous) {
+      const combined = previous.text + '\n' + parsed.text;
+      truncated ||= combined.length > 32768;
+      previous.text = combined.slice(0, 32768);
+      if (!postgresBlock && parsed.level === 'error') previous.level = 'error';
+      continue;
+    }
+    const entry: LogEntry = { id: createHash('sha256').update(source.id + ':' + index + ':' + raw).digest('hex').slice(0, 20), source: source.id, label: source.label, serviceId: service.id, serviceName: service.name, at: parsed.at, fileUpdatedAt, level: parsed.level, text: parsed.text };
+    entries.push(entry); previous = entry;
+    postgresBlock = Boolean(parsed.postgres);
+    if (parsed.postgres) postgresEntries.set(parsed.postgres.pid, entry);
+  }
+  return { entries, truncated };
 }
 
 export async function projectLogs(project: Project, files: Map<string, LogFile>, lines = 200): Promise<ProjectLog> {
@@ -155,22 +208,9 @@ export async function projectLogs(project: Project, files: Map<string, LogFile>,
       truncated ||= data.truncated;
       const available = redact(data.text).split(/\r?\n/).filter(Boolean);
       truncated ||= available.length > 500 || available.some(line => line.length > 16384);
-      const rawLines = available.slice(-500);
-      let previous: LogEntry | undefined;
-      for (let index = 0; index < rawLines.length; index++) {
-        const raw = rawLines[index]!;
-        const parsed = parseLogLine(raw);
-        const continuation = !parsed.at && (/^\s+|^Traceback|^Caused by:|^During handling/.test(raw) || (previous?.level === 'error' && /^\w*(?:Error|Exception):/.test(raw)));
-        if (continuation && previous) {
-          const combined = previous.text + '\n' + parsed.text;
-          truncated ||= combined.length > 32768;
-          previous.text = combined.slice(0, 32768);
-          if (parsed.level === 'error') previous.level = 'error';
-          continue;
-        }
-        const entry: LogEntry = { id: createHash('sha256').update(source.id + ':' + index + ':' + raw).digest('hex').slice(0, 20), source: source.id, label: source.label, serviceId: service.id, serviceName: service.name, at: parsed.at, fileUpdatedAt: data.updatedAt, level: parsed.level, text: parsed.text };
-        entries.push(entry); previous = entry;
-      }
+      const parsed = parseEntries(source, service, available.slice(-500), data.updatedAt);
+      truncated ||= parsed.truncated;
+      entries.push(...parsed.entries);
     } catch (error) { errors.push({ source: source.label, error: error instanceof LogError ? error.message : 'Источник недоступен' }); }
   }
   entries.sort((a, b) => Date.parse(a.at ?? a.fileUpdatedAt) - Date.parse(b.at ?? b.fileUpdatedAt));

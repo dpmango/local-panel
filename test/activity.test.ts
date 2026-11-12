@@ -32,6 +32,14 @@ test('intentional stop is quiet and a resume gap does not create an immediate fa
   config[0]!.quiet = true;
   const quiet = state(); await tracker.enrich(quiet, config, 140000);
   expect(quiet.issues).toHaveLength(1);
+  config[0]!.archived = true;
+  const archived = state(); await tracker.enrich(archived, config, 145000);
+  expect(archived.projects[0]!.archived).toBe(true);
+  expect(archived.projects[0]!.issues).toHaveLength(1);
+  expect(archived.issues).toEqual([]);
+  config[0]!.archived = false;
+  const restored = state(); await tracker.enrich(restored, config, 150000);
+  expect(restored.issues).toHaveLength(1);
   const fresh = new HealthTracker();
   await fresh.enrich(state(), config, 100000);
   const resumed = state(); await fresh.enrich(resumed, config, 200000);

@@ -6,6 +6,7 @@ import { Store } from '../src/store.ts';
 import { HealthTracker } from '../src/activity.ts';
 import type { ProjectConfig, Snapshot, ControlResult, ControlOutcome } from '../src/types.ts';
 import { PanelError } from '../src/errors.ts';
+import { Database } from 'bun:sqlite';
 
 const folders: string[] = [], stores: Store[] = [];
 afterEach(async () => { for (const store of stores.splice(0)) store.close(); await Promise.all(folders.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -26,11 +27,12 @@ test('seed runs once and registry edits survive reopening, including an empty re
   const registry = await store.saveProject({ ...project, name: 'Renamed', favorite: true, group: 'Work' }, store.getRegistry().revision);
   expect(registry.projects[0]!.name).toBe('Renamed');
   store.close();
-  const reopened = new Store(dbPath, [{ ...project, name: 'Seed again' }], { projectsRoot: root }); stores.push(reopened);
+  const unreadableSeed = () => { throw new Error('Стартовый файл удалён или повреждён'); };
+  const reopened = new Store(dbPath, unreadableSeed, { projectsRoot: root }); stores.push(reopened);
   expect(reopened.getConfigs()[0]!.favorite).toBe(true);
   reopened.deleteProject(project.id, reopened.getRegistry().revision);
   reopened.close();
-  const empty = new Store(dbPath, [project], { projectsRoot: root }); stores.push(empty);
+  const empty = new Store(dbPath, unreadableSeed, { projectsRoot: root }); stores.push(empty);
   expect(empty.getConfigs()).toEqual([]);
 });
 
@@ -46,6 +48,80 @@ test('concurrent edits cannot overwrite each other and labels stay unique', asyn
   await expect(store.saveProject({ ...next, id: 'second', path }, store.getRegistry().revision)).rejects.toThrow('LaunchAgent');
 });
 
+test('archive survives rediscovery and reopening, and restoration preserves project settings', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const previous = store.getRegistry().revision;
+  await store.saveProject({ ...project, archived: true, favorite: true, group: 'Work' }, previous);
+  await expect(store.saveProject({ ...project, archived: false }, previous)).rejects.toThrow('Настройки уже изменились');
+  const found = snapshot({ ...project, source: 'discovered' }, Date.now());
+  found.projects[0]!.services.push({ ...found.projects[0]!.services[0]!, id: 'app:background-other', endpoints: [] });
+  store.record(found);
+  store.close();
+  const reopened = new Store(dbPath, [project], { projectsRoot: root }); stores.push(reopened);
+  const archived = reopened.getConfigs()[0]!;
+  expect(archived).toMatchObject({ archived: true, favorite: true, group: 'Work' });
+  expect(archived.services).toHaveLength(2);
+  expect(reopened.history(project.id, 24, undefined, true).events.some(event => event.message.includes('перемещён в архив'))).toBe(true);
+  const restored = await reopened.saveProject({ ...archived, archived: false }, reopened.getRegistry().revision);
+  expect(restored.projects[0]).toMatchObject({ archived: false, favorite: true, group: 'Work', services: archived.services });
+  expect(reopened.history(project.id, 24, undefined, true).events[0]!.message).toContain('возвращён из архива');
+  await expect(reopened.saveProject({ ...archived, archived: 'yes' }, restored.revision)).rejects.toThrow('Архив');
+});
+
+test('project actions retain identity after deletion, survive pruning and filter before the event limit', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  await store.saveProject({ ...project, hidden: true, quiet: true, favorite: true, group: 'Tests' }, store.getRegistry().revision);
+  const changed = store.history(project.id).events[0]!;
+  for (const detail of ['скрыт', 'уведомления выключены', 'добавлен в избранное', 'Tests', project.name, project.path]) expect(changed.message).toContain(detail);
+  store.deleteProject(project.id, store.getRegistry().revision);
+  const now = Date.now(), old = now - 2 * 24 * 60 * 60 * 1000;
+  store.addEvent({ projectId: project.id, kind: 'project_configured', level: 'info', message: 'Old project action' }, old);
+  store.addEvent({ projectId: project.id, kind: 'status_changed', level: 'info', message: 'Old status' }, old);
+  for (let i = 0; i < 205; i++) store.addEvent({ projectId: project.id, kind: 'status_changed', level: 'info', message: 'Recent status' }, now);
+  store.record({ scannedAt: new Date(now).toISOString(), intervalMs: 5000, scanning: false, error: null, projects: [], ports: [] }, now);
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  expect(reopened.getConfigs()).toEqual([]);
+  expect(reopened.history(project.id, 720).events).toHaveLength(200);
+  const actions = reopened.history(project.id, 720, undefined, true).events;
+  expect(actions).toHaveLength(3);
+  expect(reopened.history(undefined, 720, undefined, true).events).toEqual(actions);
+  expect(actions.find(event => event.kind === 'project_removed')?.message).toContain(project.path);
+  expect(actions.find(event => event.kind === 'project_removed')?.message).toContain(project.name);
+  expect(actions.some(event => event.message === 'Old project action')).toBe(true);
+  const raw = new Database(dbPath, { readonly: true });
+  try { expect(raw.query('SELECT id FROM events WHERE message=?').get('Old status')).toBeNull(); }
+  finally { raw.close(); }
+});
+
+test('excludes saved automatic work/tasks projects once, preserves history and ignores rediscovery', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const temporary = { ...project, id: 'temporary', path: join(root, 'work/tasks/run/copy'), source: 'discovered' as const };
+  const manual = { ...temporary, id: 'manual', path: join(root, 'work/tasks/manual'), source: 'configured' as const };
+  store.close();
+  const raw = new Database(dbPath);
+  try {
+    for (const config of [temporary, manual]) raw.query('INSERT INTO projects(id,config) VALUES(?,?)').run(config.id, JSON.stringify(config));
+    raw.query('INSERT INTO events(at,project_id,kind,level,message) VALUES(?,?,?,?,?)').run(Date.now() - 1000, temporary.id, 'project_discovered', 'info', 'Original discovery');
+    raw.query('INSERT INTO meta(key,value) VALUES(?,?)').run('project_order', JSON.stringify([temporary.id, project.id, manual.id]));
+  } finally { raw.close(); }
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  expect(reopened.getConfigs().map(config => config.id)).toEqual([project.id, manual.id]);
+  expect(reopened.getProjectOrder()).toEqual([project.id, manual.id]);
+  const revision = reopened.getRegistry().revision;
+  reopened.record(snapshot(temporary, Date.now()));
+  expect(reopened.getRegistry().revision).toBe(revision);
+  expect(reopened.getConfigs().some(config => config.id === temporary.id)).toBe(false);
+  const events = reopened.history(temporary.id).events;
+  expect(events.map(event => event.kind)).toContain('project_discovered');
+  expect(events.filter(event => event.kind === 'project_excluded')).toHaveLength(1);
+  expect(events.find(event => event.kind === 'project_excluded')?.message).toContain(temporary.path);
+  reopened.close();
+  const again = new Store(dbPath, [], { projectsRoot: root }); stores.push(again);
+  expect(again.getRegistry().revision).toBe(revision);
+  expect(again.history(temporary.id).events.filter(event => event.kind === 'project_excluded')).toHaveLength(1);
+});
+
 test('a guard rechecks a control that started during validation and prevents the commit', async () => {
   const { project, store } = await fixture();
   const before = store.getRegistry();
@@ -59,7 +135,7 @@ test('a guard rechecks a control that started during validation and prevents the
   expect(store.history(undefined).events).toEqual([]);
 });
 
-test('records only real samples, buckets by minute, prunes 24h and avoids descendant-PID noise', async () => {
+test('records only real samples, buckets by minute, prunes 30 days and avoids descendant-PID noise', async () => {
   const { project, store } = await fixture();
   expect(store.history(project.id).series[0]!.points).toEqual([]);
   const at = Math.floor(Date.now() / 60000) * 60000 - 120000 + 1000;
@@ -74,10 +150,50 @@ test('records only real samples, buckets by minute, prunes 24h and avoids descen
   store.record(snapshot(project, at + 45000, 3, 12), at + 45000);
   store.record(snapshot(project, at + 46000, 3, 12), at + 46000);
   expect(store.history(project.id).events.filter(e => e.kind === 'process_replaced')).toHaveLength(1);
-  const future = Date.now() + 25 * 60 * 60 * 1000;
+  const future = Date.now() + 31 * 24 * 60 * 60 * 1000;
   store.record(snapshot(project, future), future);
   expect(store.history(project.id).series[0]!.points).toEqual([]);
   expect(store.history(project.id).events).toEqual([]);
+});
+
+test('retains 30 days of resource samples across reopening while events expire after a day', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const now = Date.now() - 1000, day = 24 * 60 * 60 * 1000;
+  for (const age of [31, 30, 29, 2, 0]) {
+    const at = now - age * day;
+    store.record(snapshot(project, at, age + 1), at);
+    if (age === 2) store.addEvent({ projectId: project.id, kind: 'status_changed', level: 'info', message: 'Old event' }, at);
+  }
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  const raw = new Database(dbPath, { readonly: true });
+  try {
+    expect(raw.query('SELECT at FROM samples ORDER BY at').all()).toEqual([30, 29, 2, 0].map(age => ({ at: now - age * day })));
+  } finally { raw.close(); }
+  expect(reopened.history(project.id, 720).series[0]!.points).toHaveLength(3);
+  expect(reopened.history(project.id, 168).series[0]!.points).toHaveLength(2);
+  expect(reopened.history(project.id, 24).series[0]!.points).toHaveLength(1);
+  expect(reopened.history(project.id, 720).events).toEqual([]);
+});
+
+test('weekly and monthly charts bucket by hour, preserve maxima and latest status, and leave missing hours empty', async () => {
+  const { project, store } = await fixture();
+  const hour = 60 * 60 * 1000, at = Math.floor(Date.now() / hour) * hour - 5 * hour;
+  store.record(snapshot(project, at + 1000, 2), at + 1000);
+  store.record(snapshot(project, at + 31 * 60 * 1000, 8, null), at + 31 * 60 * 1000);
+  store.record(snapshot(project, at + 3 * hour, 4), at + 3 * hour);
+  const monthly = store.history(project.id, 720);
+  expect(monthly.bucketMs).toBe(hour);
+  expect(monthly.series[0]!.points).toEqual([
+    { at: new Date(at).toISOString(), cpuPercent: 5, memoryBytes: 5000, maxCpuPercent: 8, maxMemoryBytes: 8000, status: 'stopped' },
+    { at: new Date(at + 3 * hour).toISOString(), cpuPercent: 4, memoryBytes: 4000, maxCpuPercent: 4, maxMemoryBytes: 4000, status: 'running' },
+  ]);
+  const weekly = store.history(project.id, 168);
+  expect(weekly.bucketMs).toBe(hour);
+  expect(weekly.series[0]!.points).toEqual(monthly.series[0]!.points);
+  expect(store.history(project.id, 24).bucketMs).toBe(60000);
+  expect(store.history(project.id, 24).series[0]!.points).toHaveLength(3);
+  expect(() => store.history(project.id, 721)).toThrow('30 дней');
 });
 
 test('preserves discovered projects and user preferences after the listener stops', async () => {
@@ -96,6 +212,101 @@ test('preserves discovered projects and user preferences after the listener stop
   expect(store.getConfigs()[0]!.favorite).toBe(true);
   expect(store.getRegistry().revision).toBe(edited.revision);
   expect(store.getLastSeen(project.id)).not.toBeNull();
+});
+
+test('resource records capture between-sample spikes and independent CPU and RAM maxima', async () => {
+  const { project, store } = await fixture();
+  expect(store.history(project.id).series[0]!.peaks).toBeNull();
+  const at = Date.now() - 120000;
+  store.record(snapshot(project, at, 1), at);
+  const cpu = snapshot(project, at + 5000, 240); cpu.projects[0]!.memoryBytes = 500;
+  store.record(cpu, at + 5000);
+  const ram = snapshot(project, at + 10000, 2); ram.projects[0]!.memoryBytes = 500000;
+  store.record(ram, at + 10000); store.record(ram, at + 15000);
+  const unknown = snapshot(project, at + 20000, 900); unknown.projects[0]!.status = 'unknown';
+  store.record(unknown, at + 20000);
+  store.record({ ...unknown, error: 'Сбор не удался' }, at + 25000);
+  expect(store.history(project.id).series[0]!.peaks).toEqual({
+    since: new Date(at).toISOString(),
+    cpuPercent: { value: 240, at: new Date(at + 5000).toISOString() },
+    memoryBytes: { value: 500000, at: new Date(at + 10000).toISOString() },
+  });
+});
+
+test('resource records survive pruning and reopening after raw history expires', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const now = Date.now(), old = now - 31 * 24 * 60 * 60 * 1000;
+  store.record(snapshot(project, old, 80), old);
+  store.record(snapshot(project, now, 1), now);
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  const history = reopened.history(project.id);
+  expect(history.series[0]!.points).toHaveLength(1);
+  expect(history.series[0]!.peaks?.cpuPercent).toEqual({ value: 80, at: new Date(old).toISOString() });
+  expect(history.series[0]!.peaks?.memoryBytes.value).toBe(80000);
+});
+
+test('existing samples seed resource records once and preserve minute maxima', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const at = Math.floor(Date.now() / 60000) * 60000 - 120000 + 1000;
+  store.record(snapshot(project, at, 1), at);
+  store.record(snapshot(project, at + 40000, 9), at + 40000);
+  store.close();
+  const legacy = new Database(dbPath);
+  legacy.run('DROP TABLE resource_peaks');
+  legacy.query('DELETE FROM meta WHERE key=?').run('resource_peaks_seeded');
+  legacy.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  const series = reopened.history(project.id).series[0]!;
+  expect(series.peaks?.cpuPercent).toEqual({ value: 9, at: new Date(at + 40000).toISOString() });
+  expect(series.points[0]).toMatchObject({ cpuPercent: 5, maxCpuPercent: 9, memoryBytes: 5000, maxMemoryBytes: 9000 });
+  reopened.close();
+  const again = new Store(dbPath, [], { projectsRoot: root }); stores.push(again);
+  expect(again.history(project.id).series[0]!.peaks).toEqual(series.peaks);
+});
+
+test('worker history uses its own samples, preserves peaks and survives reopening', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const at = Math.floor(Date.now() / 60000) * 60000 - 240000 + 1000;
+  const sample = (time: number, cpu: number) => {
+    const data = snapshot(project, time, 80);
+    data.projects[0]!.services.push({ ...data.projects[0]!.services[0]!, id: 'app:worker', name: 'Worker', pids: [20], cpuPercent: cpu, memoryBytes: cpu * 1000, workerTasks: { state: 'missing', sampledAt: null, sampleAgeSeconds: null, error: null, activeJobs: [], longestJobId: null, lastProgressAt: null, lastProgressAgeSeconds: null, queue: null } });
+    return data;
+  };
+  expect(store.history(project.id, 1, 'app:worker').series[0]!.points).toEqual([]);
+  store.record(sample(at, 2), at);
+  store.record(sample(at + 10000, 99), at + 10000);
+  store.record(sample(at + 30000, 10), at + 30000);
+  const unknown = sample(at + 60000, 0); unknown.projects[0]!.services[1]!.status = 'unknown';
+  store.record(unknown, at + 60000);
+  store.record({ ...sample(at + 90000, 99), error: 'collector failed' }, at + 90000);
+  store.record(sample(at + 90000, 6), at + 90000);
+  const secondUnknown = sample(at + 120000, 0); secondUnknown.projects[0]!.services[1]!.status = 'unknown';
+  store.record(secondUnknown, at + 120000);
+  store.record(sample(at + 180000, 4), at + 180000);
+  const series = store.history(project.id, 1, 'app:worker').series[0]!;
+  expect(series).toMatchObject({ projectId: 'app', serviceId: 'app:worker', peaks: null });
+  expect(series.points).toHaveLength(4);
+  expect(series.points[0]).toMatchObject({ cpuPercent: 6, maxCpuPercent: 10, memoryBytes: 6000, maxMemoryBytes: 10000 });
+  expect(series.points[1]!.cpuPercent).toBe(6);
+  expect(series.points[2]!.status).toBe('unknown');
+  expect(series.points[3]!.cpuPercent).toBe(4);
+  expect(store.history(project.id).series[0]!.points[0]!.cpuPercent).toBe(80);
+  expect(store.history('another-project', 1, 'app:worker').series[0]!.points).toEqual([]);
+  expect(() => store.history(undefined, 1, 'app:worker')).toThrow('укажите проект');
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  expect(reopened.history(project.id, 1, 'app:worker').series[0]).toEqual(series);
+});
+
+test('worker samples expire with the existing 30-day resource retention', async () => {
+  const { project, store } = await fixture();
+  const now = Date.now();
+  const old = snapshot(project, now - 31 * 86400000);
+  old.projects[0]!.services[0]!.workerTasks = { state: 'missing', sampledAt: null, sampleAgeSeconds: null, error: null, activeJobs: [], longestJobId: null, lastProgressAt: null, lastProgressAgeSeconds: null, queue: null };
+  store.record(old, now - 31 * 86400000);
+  store.record(snapshot(project, now), now);
+  expect(store.history(project.id, 720, 'app:web').series[0]!.points).toEqual([]);
 });
 
 test('stores explicit expectations, deduplicates completed operations and resume events', async () => {
