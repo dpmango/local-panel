@@ -1,12 +1,13 @@
 {
   "name": "local-panel",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "bun src/server.ts",
-    "build": "bun run typecheck && vite build && bun run build:notifications",
+    "build": "bun run typecheck && vite build && bun run build:menu",
     "build:notifications": "bun scripts/build-notifications.ts",
+    "build:menu": "bun scripts/build-menu.ts",
     "dev": "vite build --watch",
     "test": "bun test",
     "typecheck": "tsc --noEmit"

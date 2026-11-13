@@ -1,0 +1,86 @@
+import Foundation
+
+@main struct MenuContractTests {
+    static func main() throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+        let snapshots = try JSONDecoder().decode([String: PanelSnapshot].self, from: data)
+        let now = panelDate("2026-11-13T09:00:00.000Z")!
+        let fresh = snapshots["fresh"]!
+        try require(fresh.isFresh(at: now), "fresh snapshot")
+        try require(fresh.visibleProjects.map(\.id) == ["idle", "active"], "registry order; hidden/archive excluded")
+        try require(fresh.projects(for: .active).map(\.id) == ["active"], "default scope contains running non-archive projects")
+        try require(fresh.projects(for: .all).map(\.id) == ["idle", "active", "archive"], "all scope includes stopped/archive but preserves hidden/order")
+        try require(snapshots["partial"]!.projects(for: .active).count == 1, "partial project with a PID remains active")
+        try require(fresh.host?.cpuCount == 8 && fresh.host?.memoryBytes == 17_179_869_184, "host capacities decoded")
+        try require(fresh.issues.count == 1, "hidden/archive issues excluded")
+        let total = fresh.resources
+        try require(total.cpuPercent == 230 && total.memoryBytes == 1_500_000_000 && total.runningCount == 1,
+                    "monitor excludes hidden/archive and stopped process load")
+        try require(abs(total.cpuFraction! - 0.2875) < 0.000001 &&
+                    total.memoryFraction == 1_500_000_000 / 17_179_869_184, "tooltip shares normalize CPU across all cores and RAM against host")
+        let unknown = snapshots["unknown"]!.resources
+        try require(unknown.cpuPercent == nil && unknown.memoryBytes == nil && unknown.incomplete, "unknown cannot look like zero load")
+        let coverage = snapshots["coverage"]!.resources
+        try require(coverage.cpuPercent == 230 && coverage.incomplete && coverage.knownCount == 1 && coverage.projectCount == 2,
+                    "partial coverage keeps known load and remains marked incomplete")
+        let excess = snapshots["excess"]!.resources
+        try require(excess.cpuFraction == 1.5 && excess.memoryFraction! > 1, "tooltip preserves readings above diagram capacity")
+        let project = fresh.visibleProjects[1]
+        try require(project.cpuPercent == 230 && project.memoryBytes == 1_500_000_000, "raw CPU/RSS preserved")
+        let worker = project.services[0].workerTasks!
+        try require(worker.isFresh(at: now) && worker.queue!.isFresh(at: now), "independent worker/queue freshness")
+        try require(worker.activeJobs.count == 8 && worker.activeJobs[0].pause?.reason == "comment_page", "all attempts and planned pause")
+        try require(worker.queue?.oldestReady?.waitSeconds == 120, "queue wait remains sampled estimate")
+        try require(!fresh.isFresh(at: now.addingTimeInterval(15)), "snapshot expires without a response")
+        try require(!worker.isFresh(at: now.addingTimeInterval(31)), "worker expires independently")
+        try require(!worker.queue!.isFresh(at: now.addingTimeInterval(61)), "queue expires independently")
+        for key in ["stale", "future", "collectorError", "starting"] {
+            try require(!snapshots[key]!.isFresh(at: now), "\(key) cannot look healthy")
+        }
+        let staleQueue = snapshots["staleQueue"]!.projects[0].services[0].workerTasks!
+        try require(staleQueue.isFresh(at: now) && !staleQueue.queue!.isFresh(at: now), "live worker with stale queue")
+        let legacy = snapshots["legacy"]!
+        try require(legacy.isFresh(at: now) && legacy.projects[0].services[0].workerTasks == nil, "optional API extensions")
+        try require(legacy.host == nil, "older snapshots without host remain readable")
+        try require(legacy.resources.cpuPercent == 230 && legacy.resources.cpuFraction == nil && legacy.resources.incomplete,
+                    "missing host keeps raw load without a fabricated share")
+        try require(PanelResourceScale(value: 50, capacity: 800).fraction == 0.5, "CPU fills at one core")
+        try require(PanelResourceScale(value: 300, capacity: 800).fraction == 1, "multicore geometry caps without changing raw CPU")
+        try require(PanelResourceScale(value: 100, capacity: 800).hue == 120 &&
+                    PanelResourceScale(value: 300, capacity: 800).hue == 60 &&
+                    PanelResourceScale(value: 450, capacity: 800).hue == 30 &&
+                    PanelResourceScale(value: 600, capacity: 800).hue == 0, "same HSL thresholds and interpolation as panel")
+        try require(PanelResourceScale(value: 600, capacity: 1600).hue == 60, "RAM yellow at 6 GiB on a 16 GiB host")
+        try require(PanelResourceScale(value: 75, capacity: 200).hue == 60, "colors adapt to a smaller host")
+        try require(PanelResourceScale(value: nil, capacity: 800).fraction == 0 &&
+                    PanelResourceScale(value: nil, capacity: 800).hue == nil, "unavailable data has empty neutral rings")
+        try require(PanelResourceScale(value: 50, capacity: nil).fraction == 0.5 &&
+                    PanelResourceScale(value: 50, capacity: nil).hue == nil, "missing capacity keeps known fill with neutral color")
+        try require(PanelResourceScale(value: 50, capacity: 800).monochromeRings == [0.5, 0, 0] &&
+                    PanelResourceScale(value: 100, capacity: 800).monochromeRings == [1, 0, 0], "outer monochrome ring fills at one CPU core")
+        try require(PanelResourceScale(value: 200, capacity: 800).monochromeRings == [1, 0.5, 0] &&
+                    PanelResourceScale(value: 300, capacity: 800).monochromeRings == [1, 1, 0] &&
+                    PanelResourceScale(value: 450, capacity: 800).monochromeRings == [1, 1, 0.5] &&
+                    PanelResourceScale(value: 600, capacity: 800).monochromeRings == [1, 1, 1], "inner monochrome rings follow yellow/red thresholds")
+        try require(PanelResourceScale(value: 100, capacity: 1600).monochromeRings == [1, 0, 0] &&
+                    PanelResourceScale(value: 600, capacity: 1600).monochromeRings == [1, 1, 0] &&
+                    PanelResourceScale(value: 1200, capacity: 1600).monochromeRings == [1, 1, 1], "RAM base is one GiB, then host-aware warning levels")
+        try require(PanelResourceScale(value: 200, capacity: nil).monochromeRings == [1, 0, 0], "missing host does not invent warning levels")
+        let web = snapshots["web"]!.projects[0].services[0]
+        try require(web.browserURL(for: 3048)?.absoluteString == "http://127.0.0.1:3048/dashboard", "frontend port preserves its configured local destination")
+        try require(web.browserURL(for: 9999) == nil, "unregistered port is not opened")
+        try require(snapshots["webIPv6"]!.projects[0].services[0].browserURL(for: 3048) != nil, "IPv6 loopback web destination")
+        for key in ["webRemote", "webCredentials", "webFile", "webWrongPort", "webRelative", "webMissingURL"] {
+            try require(snapshots[key]!.projects[0].services[0].browserURL(for: 3048) == nil, "reject unsafe or unrelated destination: \(key)")
+        }
+        do {
+            _ = try JSONDecoder().decode(PanelSnapshot.self, from: Data("{\"projects\":false}".utf8))
+            throw NSError(domain: "MenuContract", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid API accepted"])
+        } catch is DecodingError {}
+        print("Native API contract: passed")
+    }
+
+    static func require(_ value: Bool, _ message: String) throws {
+        if !value { throw NSError(domain: "MenuContract", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+    }
+}
