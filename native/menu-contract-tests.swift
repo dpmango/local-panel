@@ -73,6 +73,11 @@ import Foundation
         for key in ["webRemote", "webCredentials", "webFile", "webWrongPort", "webRelative", "webMissingURL"] {
             try require(snapshots[key]!.projects[0].services[0].browserURL(for: 3048) == nil, "reject unsafe or unrelated destination: \(key)")
         }
+        let processTasks = snapshots["processTasks"]!.projects[0].services
+        try require(processTasks.map(\.name) == ["Тесты · Bun", "Lint · ESLint", "Проверка типов · TypeScript", "Сборка · Vite"],
+                    "process task names reach the native summary unchanged")
+        try require(Set(processTasks.map(\.id)).count == 4 && processTasks.allSatisfy { $0.pids.count == 1 },
+                    "process task groups retain separate identities and PIDs")
         do {
             _ = try JSONDecoder().decode(PanelSnapshot.self, from: Data("{\"projects\":false}".utf8))
             throw NSError(domain: "MenuContract", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid API accepted"])

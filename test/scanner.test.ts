@@ -1,5 +1,112 @@
 import { expect, test } from 'bun:test';
-import { descendants, parseListeners, parseProcesses } from '../src/scanner.ts';
+import { descendants, parseListeners, parseProcesses, processTask } from '../src/scanner.ts';
+
+test('recognizes task commands without matching paths, arguments or inline code', () => {
+  for (const [command, kind, tool] of [
+    ['bun test --watch', 'test', 'Bun'],
+    ['node --test test/api.test.js', 'test', 'Node.js'],
+    ['npx --yes eslint .', 'lint', 'ESLint'],
+    ['/opt/homebrew/bin/bun --watch run test:unit', 'test', 'Bun'],
+    ['npm run lint:fix', 'lint', 'npm'],
+    ['pnpm --filter web run typecheck', 'typecheck', 'pnpm'],
+    ['yarn build', 'build', 'Yarn'],
+    ['node /project/node_modules/vitest/vitest.mjs run', 'test', 'Vitest'],
+    ['node /project/node_modules/eslint/bin/eslint.js .', 'lint', 'ESLint'],
+    ['node /project/node_modules/typescript/bin/tsc --noEmit', 'typecheck', 'TypeScript'],
+    ['tsc --build', 'build', 'TypeScript'],
+    ['node /project/node_modules/vite/bin/vite.js build', 'build', 'Vite'],
+    ['python3 -m pytest -q', 'test', 'pytest'],
+    ['python /project/.venv/bin/ruff check .', 'lint', 'Ruff'],
+    ['python -m mypy src', 'typecheck', 'mypy'],
+    ['biome lint .', 'lint', 'Biome'],
+    ['go test ./...', 'test', 'Go'],
+    ['cargo build --release', 'build', 'Cargo'],
+  ]) expect(processTask(command!)).toEqual({ kind, tool });
+  for (const command of [
+    'node /projects/build/test/server.js', 'python worker.py --task lint',
+    'bun run server.ts --test', 'bun run start -- build', 'vite --host 127.0.0.1',
+    'python -c "import pytest"', 'bun --eval "test lint build"',
+    'node -e "require(\'vitest\')"', 'ruff format .', 'bun run contest',
+    'node --title vitest server.js',
+  ]) expect(processTask(command)).toBeNull();
+});
+
+test('separates task trees from servers and saved background services across restart and completion', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const storePath = new URL('../src/store.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    import { Store } from ${JSON.stringify(storePath)};
+    import { homedir } from 'node:os';
+    const root = homedir() + '/projects/panel-task-fixture';
+    const store = new Store(':memory:', [{ id: 'p', name: 'Project', path: root, stack: [], services: [
+      { id: 'api', name: 'API', kind: 'api', runtime: 'Bun', port: 8481, launchd: 'fixture.api' }
+    ] }]);
+    let phase = -1;
+    Bun.spawn = args => {
+      const offset = phase === 1 ? 1000 : 0;
+      const rows = [
+        [100, 1, 'bun', 'bun server.ts'], [200, 1, 'bun', 'bun worker.ts'],
+        ...(phase >= 0 && phase < 2 ? [
+          [300 + offset, 100, 'bun', 'bun test'],
+          [301 + offset, 300 + offset, 'sh', 'sh worker.sh'],
+          [302 + offset, 301 + offset, 'node', 'node worker.js'],
+          [400 + offset, 1, 'node', 'node node_modules/eslint/bin/eslint.js .'],
+          [500 + offset, 1, 'bun', 'bun run build'],
+          [501 + offset, 500 + offset, 'sh', 'sh -c vite build'],
+          [502 + offset, 501 + offset, 'node', 'node node_modules/vite/bin/vite.js build'],
+          [600 + offset, 500 + offset, 'node', 'node node_modules/typescript/bin/tsc --noEmit'],
+          [700 + offset, 1, 'python', 'python -m pytest'],
+          [701 + offset, 700 + offset, 'python', 'python -m pytest worker'],
+        ] : []),
+      ];
+      const ps = rows.map(([pid, parent, exe]) => pid + ' ' + parent + ' 1.0 1000 01:00 /opt/bin/' + exe).join('\\n');
+      const commands = rows.map(([pid, , , cmd]) => pid + ' ' + cmd).join('\\n');
+      const files = rows.map(([pid]) => 'p' + pid + '\\nfcwd\\ntDIR\\nn' + root + '\\n').join('');
+      const sockets = 'p100\\ncbun\\nn127.0.0.1:8481\\n' + (phase >= 0 && phase < 2 ? 'p' + (700 + offset) + '\\ncpython\\nn127.0.0.1:8482\\n' : '');
+      const output = args[0] === '/bin/launchctl' ? 'pid = 100' : args[0] === '/bin/ps' ? args.includes('pid=,args=') ? commands : ps : args.includes('cwd,1,2') ? files : sockets;
+      return { stdout: new Blob([output]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const scan = async () => {
+      const monitor = new Monitor(store.getConfigs(), async snapshot => store.record(snapshot));
+      await monitor.scan(); await monitor.stop();
+      if (monitor.snapshot.error) throw Error(monitor.snapshot.error);
+      return monitor.snapshot.projects[0];
+    };
+    await scan();
+    const results = [];
+    for (phase = 0; phase < 3; phase++) {
+      const project = await scan();
+      const pids = project.services.flatMap(s => s.pids);
+      results.push({ cpu: project.cpuPercent, duplicates: pids.length - new Set(pids).size,
+        services: project.services.filter(s => s.pids.length || s.id.includes(':task-')).map(s => ({
+          id: s.id, name: s.name, pids: s.pids, status: s.status, ports: s.endpoints.map(e => e.port)
+        })).sort((a, b) => a.name.localeCompare(b.name)) });
+    }
+    console.log(JSON.stringify(results));
+    store.close();
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  const [first, restarted, stopped] = JSON.parse(output);
+  expect(first.duplicates).toBe(0);
+  expect(first.cpu).toBe(12);
+  expect(first.services.map(({ name, pids, ports }: any) => ({ name, pids, ports }))).toEqual([
+    { name: 'API', pids: [100], ports: [8481] },
+    { name: 'Bun (фоновый)', pids: [200], ports: [] },
+    { name: 'Lint · ESLint', pids: [400], ports: [] },
+    { name: 'Проверка типов · TypeScript', pids: [600], ports: [] },
+    { name: 'Сборка · Bun', pids: [500, 501, 502], ports: [] },
+    { name: 'Тесты · Bun', pids: [300, 301, 302], ports: [] },
+    { name: 'Тесты · pytest', pids: [700, 701], ports: [8482] },
+  ].sort((a, b) => a.name.localeCompare(b.name)));
+  expect(restarted.duplicates).toBe(0);
+  expect(restarted.services.map((s: any) => s.id)).toEqual(first.services.map((s: any) => s.id));
+  expect(restarted.services.find((s: any) => s.name === 'Тесты · Bun').pids).toEqual([1300, 1301, 1302]);
+  expect(stopped.cpu).toBe(2);
+  expect(stopped.services.filter((s: any) => s.id.includes(':task-')).every((s: any) => s.status === 'stopped' && !s.pids.length)).toBe(true);
+});
 
 test('inherited socket preserves both PIDs but removes duplicate lsof records', () => {
   const sockets = parseListeners('p100\ncpython\nn127.0.0.1:8048\nn127.0.0.1:8048\np101\ncpython\nn127.0.0.1:8048\n');

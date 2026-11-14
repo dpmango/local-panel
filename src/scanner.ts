@@ -79,11 +79,65 @@ function runtime(name: string): string {
   if (/mongod/i.test(name)) return 'MongoDB';
   return name;
 }
+type ProcessTask = { kind: 'test' | 'lint' | 'typecheck' | 'build'; tool: string };
+const TASK_NAMES = { test: 'Тесты', lint: 'Lint', typecheck: 'Проверка типов', build: 'Сборка' };
+
+export function processTask(command: string): ProcessTask | null {
+  const tokens = (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(token => token.replace(/^(["'])(.*)\1$/, '$2'));
+  const program = (token = '') => basename(token).replace(/\.(?:[cm]?js|py|cmd)$/i, '').toLowerCase();
+  let name = program(tokens.shift());
+  if (/^(?:node|bun|deno|python[\d.]*)$/.test(name)) {
+    while (tokens[0]?.startsWith('-')) {
+      const flag = tokens.shift()!;
+      if (/^(?:-e|--eval|-p|--print|-c)$/.test(flag) || /^(?:--eval|--print)=/.test(flag)) return null;
+      if (name === 'node' && flag === '--test') return { kind: 'test', tool: 'Node.js' };
+      if (flag === '-m') break;
+      if (['--cwd', '--import', '--require', '-r', '--loader'].includes(flag)) tokens.shift();
+      else if (!['--watch', '--hot', '--smol', '--silent', '--enable-source-maps', '--experimental-strip-types', '-u', '-B'].includes(flag)) return null;
+    }
+    if (name !== 'bun' || !/^(?:run|test|build|x)$/.test(tokens[0] ?? '')) name = program(tokens.shift());
+  }
+  if (name === 'npx') {
+    if (tokens[0] === '-y' || tokens[0] === '--yes') tokens.shift();
+    name = program(tokens.shift());
+  }
+  if (['bun', 'npm', 'pnpm', 'yarn'].includes(name)) {
+    while (tokens[0]?.startsWith('-')) {
+      if (['--cwd', '--prefix', '--filter', '-C', '-F'].includes(tokens.shift()!)) tokens.shift();
+    }
+    if (tokens[0] === 'run' || tokens[0] === 'run-script') tokens.shift();
+    if (tokens[0] === 'x' || tokens[0] === 'exec' || tokens[0] === 'dlx') {
+      tokens.shift(); name = program(tokens.shift());
+    } else {
+      const script = tokens[0] ?? '';
+      const kind = /^(?:test)(?::|$)/.test(script) ? 'test'
+        : /^lint(?::|$)/.test(script) ? 'lint'
+        : /^(?:typecheck|type-check|check-types|check:types)(?::|$)/.test(script) ? 'typecheck'
+        : /^build(?::|$)/.test(script) ? 'build' : null;
+      return kind ? { kind, tool: { bun: 'Bun', npm: 'npm', pnpm: 'pnpm', yarn: 'Yarn' }[name]! } : null;
+    }
+  }
+  if (['vitest', 'jest', 'mocha', 'ava', 'pytest', 'py.test', 'unittest'].includes(name)) {
+    return { kind: 'test', tool: { vitest: 'Vitest', jest: 'Jest', mocha: 'Mocha', ava: 'AVA', pytest: 'pytest', 'py.test': 'pytest', unittest: 'unittest' }[name]! };
+  }
+  if (['eslint', 'oxlint', 'pylint', 'flake8'].includes(name)) return { kind: 'lint', tool: { eslint: 'ESLint', oxlint: 'Oxlint', pylint: 'Pylint', flake8: 'Flake8' }[name]! };
+  if (name === 'ruff' && tokens[0] === 'check') return { kind: 'lint', tool: 'Ruff' };
+  if (name === 'biome' && ['lint', 'check'].includes(tokens[0] ?? '')) return { kind: 'lint', tool: 'Biome' };
+  if (['tsc', 'vue-tsc'].includes(name)) return { kind: name === 'vue-tsc' || tokens.includes('--noEmit') || tokens.includes('--noEmit=true') ? 'typecheck' : 'build', tool: name === 'tsc' ? 'TypeScript' : 'vue-tsc' };
+  if (['mypy', 'pyright', 'basedpyright'].includes(name)) return { kind: 'typecheck', tool: name };
+  if (['vite', 'next', 'nuxt', 'astro'].includes(name) && tokens[0] === 'build') return { kind: 'build', tool: { vite: 'Vite', next: 'Next.js', nuxt: 'Nuxt', astro: 'Astro' }[name]! };
+  if (['webpack', 'rollup', 'esbuild', 'tsup'].includes(name)) return { kind: 'build', tool: name };
+  if (['go', 'cargo'].includes(name)) {
+    const kind = tokens[0] === 'test' ? 'test' : tokens[0] === 'build' ? 'build' : name === 'cargo' && tokens[0] === 'check' ? 'typecheck' : null;
+    return kind ? { kind, tool: name === 'go' ? 'Go' : 'Cargo' } : null;
+  }
+  return null;
+}
 function backgroundProcess(proc: Proc, args: string): boolean {
   const name = basename(proc.executable);
   if (proc.pid === process.pid || proc.executable.includes('.app/') || /^(?:-?(?:zsh|bash|sh|fish)|ps|lsof|launchctl|git|rg|fd|ssh|sudo|sleep|caffeinate|codex|claude|node_repl)$/.test(name)) return false;
   if (/^\/(?:usr\/)?s?bin\//.test(proc.executable) && !/^(?:node|bun|deno|python[\d.]*|ruby|perl|php[\d.]*|java|dotnet)$/.test(name)) return false;
-  return !/(?:\bmcp\b|[\w-]+-mcp\b|\bnode_repl\b|\b(?:codex|claude|tsserver|typescript-language-server)\b|\bbun\s+test\b)/i.test(args);
+  return !/(?:\bmcp\b|[\w-]+-mcp\b|\bnode_repl\b|\b(?:codex|claude|tsserver|typescript-language-server)\b)/i.test(args);
 }
 function backgroundId(cwd: string, executable: string): string {
   return `background-${createHash('sha256').update(JSON.stringify([cwd, executable])).digest('hex').slice(0, 12)}`;
@@ -181,12 +235,56 @@ export class Monitor {
         return match ? [[Number(match[1]), match[2]!] as const] : [];
       }));
       const backgroundPids = new Set([...processes.values()].filter(p => backgroundProcess(p, args.get(p.pid) ?? '')).map(p => p.pid));
+      const tasks = new Map([...backgroundPids].flatMap(pid => {
+        const task = processTask(args.get(pid) ?? '');
+        return task ? [[pid, task] as const] : [];
+      }));
       const launchPids = new Map(launchd);
-      const ids = [...new Set([...listeners.map(l => l.pid), ...backgroundPids, ...[...launchPids.values()].flatMap(pid => descendants(pid, processes))])].filter(Boolean);
+      const ids = [...new Set([...listeners.map(l => l.pid), ...backgroundPids, ...[...tasks.keys(), ...launchPids.values()].flatMap(pid => descendants(pid, processes))])].filter(Boolean);
       const files = ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-u', String(process.getuid!()), '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], [0, 1])) : new Map<number, Files>();
+      const taskGroups = new Map<string, { cwd: string; name: string; runtime: string; pids: number[] }>();
+      const taskPids = new Set<number>();
+      for (const proc of processes.values()) {
+        const cwd = files.get(proc.pid)?.cwd;
+        if (!cwd) continue;
+        let leader: Proc | undefined = proc;
+        while (leader && !tasks.has(leader.pid)) leader = processes.get(leader.parent);
+        if (!leader) continue;
+        let ancestor = processes.get(leader.parent);
+        while (ancestor) {
+          const parentTask = tasks.get(ancestor.pid);
+          if (parentTask) {
+            if (parentTask.kind !== tasks.get(leader.pid)!.kind || files.get(ancestor.pid)?.cwd !== files.get(leader.pid)?.cwd) break;
+            leader = ancestor;
+          }
+          ancestor = processes.get(ancestor.parent);
+        }
+        const leaderCwd = files.get(leader.pid)?.cwd;
+        if (!leaderCwd || (cwd !== leaderCwd && !cwd.startsWith(leaderCwd + sep))) continue;
+        const task = tasks.get(leader.pid)!;
+        const id = `task-${task.kind}-${createHash('sha256').update(JSON.stringify([leaderCwd, task.tool])).digest('hex').slice(0, 12)}`;
+        let group = taskGroups.get(id);
+        if (!group) {
+          group = { cwd: leaderCwd, name: `${TASK_NAMES[task.kind]} · ${task.tool}`, runtime: runtime(basename(leader.executable)), pids: [] };
+          taskGroups.set(id, group);
+        }
+        group.pids.push(proc.pid);
+        taskPids.add(proc.pid);
+      }
       const projects: Project[] = [];
       const assignments = new Map<number, { project: Project; service: Service }>();
       const logFiles = new Map<string, LogFile>();
+      const discoveredProject = async (cwd: string) => {
+        const root = await projectRoot(cwd);
+        if (!root) return;
+        let project = projects.find(p => p.path === root || cwd === p.path || cwd.startsWith(p.path + sep));
+        if (!project && root !== OWN_ROOT) {
+          const id = `auto-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`;
+          project = { id, name: basename(root), path: root, stack: [], source: 'discovered', temporary: root.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
+          projects.push(project);
+        }
+        return project;
+      };
       const register = (project: Project, service: Service, path: string, identity = path) => {
         const file = resolve(project.path, path);
         if (!file.startsWith(project.path + sep) || basename(file).startsWith('.env')) return;
@@ -218,9 +316,13 @@ export class Monitor {
               if (childCwd === project.path || childCwd?.startsWith(project.path + sep)) pids.add(child);
             }
           }
+          if (c.id.startsWith('task-')) for (const pid of taskGroups.get(c.id)?.pids ?? []) {
+            const cwd = files.get(pid)?.cwd;
+            if (cwd === project.path || cwd?.startsWith(project.path + sep)) pids.add(pid);
+          }
           const automatic = c.kind === 'discovered' && !c.launchd;
           const matched = [...pids].filter(pid => processes.has(pid));
-          const list = matched.filter(pid => (!automatic || !assignments.has(pid)) && (databasePids.has(c.id) || !separatedPids.has(pid)));
+          const list = matched.filter(pid => (c.id.startsWith('task-') || !taskPids.has(pid)) && (!automatic || !assignments.has(pid)) && (databasePids.has(c.id) || !separatedPids.has(pid)));
           if (automatic && matched.length && !list.length) continue;
           const endpoints = endpointsFor(listeners.filter(l => list.includes(l.pid)));
           const result = list.length && c.probe ? await probe(c.probe) : null;
@@ -241,18 +343,22 @@ export class Monitor {
         summarize(project, processes);
         projects.push(project);
       }
+      for (const [id, group] of taskGroups) {
+        const pids = group.pids.filter(pid => !assignments.has(pid));
+        if (!pids.length) continue;
+        const project = await discoveredProject(group.cwd);
+        if (!project) continue;
+        const service: Service = { id: `${project.id}:${id}`, name: group.name, kind: 'discovered', runtime: group.runtime, status: 'running', pids, endpoints: [], ...metrics(pids, processes), url: null, probe: null, logs: [] };
+        project.services.push(service);
+        for (const pid of pids) assignments.set(pid, { project, service });
+        if (!project.stack.includes(group.runtime)) project.stack.push(group.runtime);
+      }
       for (const listener of listeners) {
         if (assignments.has(listener.pid) || listener.pid === process.pid) continue;
         const cwd = files.get(listener.pid)?.cwd;
         if (!cwd) continue;
-        const root = await projectRoot(cwd);
-        if (!root || root === OWN_ROOT) continue;
-        let project = projects.find(p => p.path === root || cwd === p.path || cwd.startsWith(p.path + sep));
-        if (!project) {
-          const id = `auto-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`;
-          project = { id, name: basename(root), path: root, stack: [], source: 'discovered', temporary: root.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
-          projects.push(project);
-        }
+        const project = await discoveredProject(cwd);
+        if (!project || project.path === OWN_ROOT) continue;
         const rt = runtime(listener.name);
         // Родитель reloader и дочерний сервер могут держать один унаследованный сокет.
         const sockets = listeners.filter(l => l.pid === listener.pid);
@@ -276,7 +382,7 @@ export class Monitor {
         if (owner.service.kind !== 'discovered') continue;
         for (const child of descendants(pid, processes)) {
           const cwd = files.get(child)?.cwd;
-          if (assignments.has(child) || !cwd || (cwd !== owner.project.path && !cwd.startsWith(owner.project.path + sep))) continue;
+          if (assignments.has(child) || taskPids.has(child) || !cwd || (cwd !== owner.project.path && !cwd.startsWith(owner.project.path + sep))) continue;
           owner.service.pids.push(child);
           assignments.set(child, owner);
         }
@@ -285,14 +391,8 @@ export class Monitor {
         if (assignments.has(pid)) continue;
         const cwd = files.get(pid)?.cwd;
         if (!cwd) continue;
-        const root = await projectRoot(cwd);
-        if (!root || root === OWN_ROOT) continue;
-        let project = projects.find(p => p.path === root || cwd === p.path || cwd.startsWith(p.path + sep));
-        if (!project) {
-          const id = `auto-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`;
-          project = { id, name: basename(root), path: root, stack: [], source: 'discovered', temporary: root.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
-          projects.push(project);
-        }
+        const project = await discoveredProject(cwd);
+        if (!project || project.path === OWN_ROOT) continue;
         let leader = processes.get(pid)!;
         while (backgroundPids.has(leader.parent) && !assignments.has(leader.parent)) {
           const parentCwd = files.get(leader.parent)?.cwd;
@@ -309,7 +409,7 @@ export class Monitor {
         }
         for (const child of descendants(leader.pid, processes)) {
           const childCwd = files.get(child)?.cwd;
-          if (assignments.has(child) || !childCwd || (childCwd !== project.path && !childCwd.startsWith(project.path + sep))) continue;
+          if (assignments.has(child) || taskPids.has(child) || !childCwd || (childCwd !== project.path && !childCwd.startsWith(project.path + sep))) continue;
           service.pids.push(child);
           assignments.set(child, { project, service });
         }

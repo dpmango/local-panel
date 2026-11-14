@@ -13,7 +13,11 @@ export const resourcePeriods: readonly (readonly [Period, string])[] = [
 
 export type ResourceMetric = 'cpuPercent' | 'memoryBytes';
 export type ResourceMaximum = 'maxCpuPercent' | 'maxMemoryBytes';
-export type ResourceReading = Pick<HistoryPoint, ResourceMetric> & { observedAt: string };
+export type ResourceReading = Pick<HistoryPoint, ResourceMetric> & {
+  observedAt: string;
+  groups?: { main: Pick<HistoryPoint, ResourceMetric>; background: Pick<HistoryPoint, ResourceMetric> };
+};
+export const resourceGroupLabels = { main: 'Основные', background: 'Фоновые' } as const;
 export type ObservedPeaks = Partial<Pick<ResourcePeaks, ResourceMetric>>;
 export type RetainedPeaks = { projectId: string; peaks: ObservedPeaks };
 type Peak = ResourcePeaks['cpuPercent'];
@@ -153,16 +157,35 @@ export function buildResourceChart(
     left +
     Math.max(0, Math.min(1, (new Date(at).getTime() - start) / duration)) * (width - left - right);
   const y = (value: number) => height - bottom - (value / maximumValue) * (height - top - bottom);
-  const segments: HistoryPoint[][] = [];
-  for (const point of visible) {
-    const previous = segments.at(-1);
-    if (
-      !previous ||
-      Date.parse(point.at) - Date.parse(previous[previous.length - 1].at) > bucketMs * 1.5
-    )
-      segments.push([point]);
-    else previous.push(point);
-  }
+  const buildSegments = (values: HistoryPoint[]) => {
+    const segments: HistoryPoint[][] = [];
+    for (const point of values) {
+      const previous = segments.at(-1);
+      if (
+        !previous ||
+        Date.parse(point.at) - Date.parse(previous[previous.length - 1].at) > bucketMs * 1.5
+      )
+        segments.push([point]);
+      else previous.push(point);
+    }
+    return segments.map((points) => ({
+      points,
+      upper: points
+        .map((point) => `${x(point.at).toFixed(2)},${y(point[maximum] ?? point[metric]).toFixed(2)}`)
+        .join(' '),
+      line: points
+        .map((point) => `${x(point.at).toFixed(2)},${y(point[metric]).toFixed(2)}`)
+        .join(' '),
+    }));
+  };
+  const groups = serviceId ? [] : (['main', 'background'] as const).map((id) => ({
+    id,
+    label: resourceGroupLabels[id],
+    value: current?.groups?.[id]?.[metric] ?? values.at(-1)?.groups?.[id]?.[metric],
+    segments: buildSegments(visible.flatMap((point) =>
+      point.groups ? [{ at: point.at, status: point.status, ...point.groups[id] }] : []
+    )),
+  }));
   const ticks = width < 350 ? 3 : 5;
   return {
     series,
@@ -180,17 +203,9 @@ export function buildResourceChart(
     maximumValue,
     x,
     y,
-    segments: segments.map((points) => ({
-      points,
-      upper: points
-        .map(
-          (point) => `${x(point.at).toFixed(2)},${y(point[maximum] ?? point[metric]).toFixed(2)}`
-        )
-        .join(' '),
-      line: points
-        .map((point) => `${x(point.at).toFixed(2)},${y(point[metric]).toFixed(2)}`)
-        .join(' '),
-    })),
+    groups,
+    split: groups.some((group) => group.segments.length || group.value !== undefined),
+    segments: buildSegments(visible),
     ticks:
       Number.isFinite(start) && Number.isFinite(end)
         ? Array.from({ length: ticks }, (_, index): ChartTick => {

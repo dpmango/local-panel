@@ -57,3 +57,23 @@ test('resource lines leave gaps in observation and ignore unknown readings', () 
   expect(chart.segments.map((segment) => segment.points.length)).toEqual([2, 1]);
   expect(chart.visible).toHaveLength(3);
 });
+
+test('group lines use the total scale, retain their own peak bands and leave legacy and unknown gaps empty', () => {
+  const reading = (cpu) => ({ cpuPercent: cpu, maxCpuPercent: cpu * 2, memoryBytes: cpu * 1000, maxMemoryBytes: cpu * 2000 });
+  const point = (minute, groups = true, status = 'running') => ({
+    at: new Date(Date.parse(from) + minute * 60000).toISOString(), status,
+    ...reading(50), ...(groups ? { groups: { main: reading(10), background: reading(40) } } : {}),
+  });
+  const data = { from, to, bucketMs: 60000, series: [{ projectId: 'one', points: [point(0, false), point(1), point(2), point(3, false), point(4), point(5, true, 'unknown'), point(6)] }] };
+  const chart = buildResourceChart(data, 'one', undefined, 'cpuPercent', 'maxCpuPercent', null, 500);
+  expect(chart.split).toBe(true);
+  expect(chart.groups.map(group => group.segments.map(segment => segment.points.length))).toEqual([[2, 1, 1], [2, 1, 1]]);
+  expect(chart.groups.map(group => group.value)).toEqual([10, 40]);
+  expect(chart.groups[0].segments[0].line).toContain(chart.y(10).toFixed(2));
+  expect(chart.groups[1].segments[0].upper).toContain(chart.y(80).toFixed(2));
+  expect(chart.maximumValue).toBe(118);
+  const legacy = buildResourceChart({ ...data, series: [{ projectId: 'two', points: [point(0, false)] }] }, 'two', undefined, 'cpuPercent', 'maxCpuPercent', null, 500);
+  expect(legacy.split).toBe(false);
+  expect(legacy.groups.every(group => !group.segments.length && group.value === undefined)).toBe(true);
+  expect(buildResourceChart(data, 'one', 'worker', 'cpuPercent', 'maxCpuPercent', null, 500).groups).toEqual([]);
+});

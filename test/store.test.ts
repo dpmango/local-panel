@@ -184,7 +184,7 @@ test('weekly and monthly charts bucket by hour, preserve maxima and latest statu
   store.record(snapshot(project, at + 3 * hour, 4), at + 3 * hour);
   const monthly = store.history(project.id, 720);
   expect(monthly.bucketMs).toBe(hour);
-  expect(monthly.series[0]!.points).toEqual([
+  expect(monthly.series[0]!.points.map(({ groups, ...point }) => point)).toEqual([
     { at: new Date(at).toISOString(), cpuPercent: 5, memoryBytes: 5000, maxCpuPercent: 8, maxMemoryBytes: 8000, status: 'stopped' },
     { at: new Date(at + 3 * hour).toISOString(), cpuPercent: 4, memoryBytes: 4000, maxCpuPercent: 4, maxMemoryBytes: 4000, status: 'running' },
   ]);
@@ -194,6 +194,63 @@ test('weekly and monthly charts bucket by hour, preserve maxima and latest statu
   expect(store.history(project.id, 24).bucketMs).toBe(60000);
   expect(store.history(project.id, 24).series[0]!.points).toHaveLength(3);
   expect(() => store.history(project.id, 721)).toThrow('30 дней');
+});
+
+test('project history separates managed services from tasks and other background processes, preserving independent peaks', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const at = Math.floor(Date.now() / 60000) * 60000 - 120000;
+  const sample = (offset: number, main: number, background: number) => {
+    const value = snapshot(project, at + offset, main);
+    const current = value.projects[0]!;
+    const web = current.services[0]!;
+    current.services.push(
+      { ...web, id: 'app:managed', kind: 'discovered', expected: 'manual', control: { label: 'local.managed', available: true, reason: null }, pids: [11], cpuPercent: 2, memoryBytes: 2000 },
+      { ...web, id: 'app:task-test', kind: 'discovered', expected: 'manual', pids: [12], cpuPercent: background, memoryBytes: background * 1000 },
+      { ...web, id: 'app:background-other', kind: 'discovered', expected: 'manual', pids: [13], cpuPercent: 3, memoryBytes: 3000 },
+    );
+    current.cpuPercent = main + background + 5;
+    current.memoryBytes = current.cpuPercent * 1000;
+    return value;
+  };
+  store.record(sample(1000, 10, 40), at + 1000);
+  store.record(sample(41000, 30, 0), at + 41000);
+  const point = store.history(project.id, 1).series[0]!.points[0]!;
+  expect(point.groups).toEqual({
+    main: { cpuPercent: 22, memoryBytes: 22000, maxCpuPercent: 32, maxMemoryBytes: 32000 },
+    background: { cpuPercent: 23, memoryBytes: 23000, maxCpuPercent: 43, maxMemoryBytes: 43000 },
+  });
+  expect(point.cpuPercent).toBe(point.groups!.main.cpuPercent + point.groups!.background.cpuPercent);
+  expect(point.memoryBytes).toBe(point.groups!.main.memoryBytes + point.groups!.background.memoryBytes);
+  expect(point.maxCpuPercent).toBe(55);
+  expect(store.history(project.id, 168).series[0]!.points[0]!.groups).toEqual(point.groups);
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  expect(reopened.history(project.id, 1).series[0]!.points[0]).toEqual(point);
+});
+
+test('legacy database keeps total history and records no invented split for legacy or partially migrated buckets', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  store.close();
+  const at = Math.floor(Date.now() / 60000) * 60000 - 180000;
+  const db = new Database(dbPath);
+  for (const column of ['main_cpu', 'main_memory', 'background_cpu', 'background_memory']) db.run(`ALTER TABLE samples DROP COLUMN ${column}`);
+  const insert = db.query('INSERT INTO samples(project_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?)');
+  insert.run(project.id, project.name, at, 80, 80000, 'running');
+  insert.run(project.id, project.name, at + 60000, 20, 20000, 'running');
+  db.close();
+  const migrated = new Store(dbPath, [], { projectsRoot: root }); stores.push(migrated);
+  migrated.record(snapshot(project, at + 100000, 10), at + 100000);
+  migrated.record(snapshot(project, at + 140000, 5), at + 140000);
+  const points = migrated.history(project.id, 1).series[0]!.points;
+  expect(points.map(point => point.cpuPercent)).toEqual([80, 15, 5]);
+  expect(points[0]!.groups).toBeUndefined();
+  expect(points[1]!.groups).toBeUndefined();
+  expect(points[2]!.groups?.main.cpuPercent).toBe(5);
+  expect(points[2]!.groups?.background.cpuPercent).toBe(0);
+  expect(migrated.history(project.id, 168).series[0]!.points.every(point => !point.groups)).toBe(true);
+  const future = Date.now() + 31 * 24 * 60 * 60 * 1000;
+  migrated.record(snapshot(project, future), future);
+  expect(migrated.history(project.id, 720).series[0]!.points).toEqual([]);
 });
 
 test('preserves discovered projects and user preferences after the listener stops', async () => {

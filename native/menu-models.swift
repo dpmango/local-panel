@@ -249,10 +249,10 @@ func panelMemory(_ bytes: Double) -> String {
 }
 
 func panelJobName(_ code: String) -> String {
-    ["source.collect": "Сбор сообщений и комментариев", "source.survey": "Обзор источника",
+    ["source.collect": "Сбор", "source.survey": "Обзор источника",
      "source.resolve": "Подготовка источника", "source.discover": "Поиск источников",
-     "source.preview": "Предпросмотр источника", "intent.classify": "Анализ сообщения",
-     "intent.classify_batch": "Анализ сообщений", "inbox.receive": "Получение входящих",
+     "source.preview": "Предпросмотр источника", "intent.classify": "Анализ",
+     "intent.classify_batch": "Анализ", "inbox.receive": "Получение входящих",
      "inbox.dialogs.sync": "Синхронизация диалогов", "inbox.history.sync": "Синхронизация истории",
      "account.check": "Проверка аккаунта", "account.updates.connect": "Подключение обновлений"][code] ?? code
 }

@@ -3,6 +3,7 @@ import type { Accessor } from 'solid-js';
 import { filterProjects, formatMoment, localUrl } from '../lib/format.ts';
 import { Icon, ResourceIndicator, Status } from './ui.tsx';
 import { ProjectResources, WorkerResources } from './ResourceCharts.tsx';
+import { backgroundService } from '../../src/resources.ts';
 import { WorkerTasks } from './WorkerTasks.tsx';
 import { ProjectSoftware } from './Software.tsx';
 import { Logs } from './Logs.tsx';
@@ -60,13 +61,6 @@ const projectPorts = (project: Project | null) =>
       )
     ),
   ].sort((a, b) => a - b);
-const backgroundService = (service: Service) =>
-  service.kind === 'discovered' &&
-  service.expected === 'manual' &&
-  !service.control?.label &&
-  !service.control?.available &&
-  !service.issues?.length &&
-  !service.workerTasks;
 
 function ProjectSidebar(props: PanelProps) {
   const panel = props.panel;

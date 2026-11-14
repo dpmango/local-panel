@@ -9,6 +9,7 @@ import type {
   RetainedPeaks,
 } from '../lib/charts.ts';
 import { formatBytes, formatCpu, formatMoment, isFreshSnapshot } from '../lib/format.ts';
+import { resourceGroups } from '../../src/resources.ts';
 import {
   buildResourceChart,
   createHistoryData,
@@ -98,7 +99,7 @@ function MetricChart(
     );
   };
   return (
-    <section class={`resource-chart resource-${props.metric[3]}`}>
+    <section class={`resource-chart resource-${props.metric[3]}`} classList={{ 'resource-split': chart().split, 'resource-project': !props.serviceId }}>
       <div class="resource-heading">
         <Show when={props.compact} fallback={<h3>{title}</h3>}>
           <h5>{title}</h5>
@@ -115,6 +116,18 @@ function MetricChart(
           {metric === 'cpuPercent' ? '100% = одно ядро' : 'память процессов · RSS'}
         </span>
       </div>
+      <Show when={!props.serviceId}>
+        <div class="resource-legend" aria-label="Группы процессов">
+          <span class="resource-total">Всего</span>
+          <For each={chart().groups}>
+            {(group) => (
+              <span class={`resource-group-${group.id}`}>
+                {group.label} <strong>{format(group.value)}</strong>
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
       <div class="chart-canvas resource-canvas" ref={canvas}>
         <Show
           when={chart().values.length && props.data()}
@@ -132,7 +145,7 @@ function MetricChart(
             role="img"
             tabindex="0"
             data-focus-key={`chart:${props.serviceId?.() || props.projectId()}:${metric}`}
-            aria-label={`${props.compact ? 'Воркер: ' : ''}${title}. Стрелки влево и вправо — замеры. Линия — среднее за ${chart().bucketMs === 3600000 ? 'час' : 'минуту'}, полоса — сохранённые пики. Пробелы наблюдения не соединяются.`}
+            aria-label={`${props.compact ? 'Воркер: ' : ''}${title}. ${!props.serviceId ? 'Основные процессы — голубая линия, фоновые — оранжевая, всего — серая. ' : ''}Стрелки влево и вправо — замеры. Линия — среднее за ${chart().bucketMs === 3600000 ? 'час' : 'минуту'}, полоса — сохранённые пики. Пробелы наблюдения не соединяются.`}
             onPointerMove={pointerMove}
             onPointerLeave={() => {
               if (document.activeElement !== svg) hide();
@@ -174,6 +187,7 @@ function MetricChart(
                 </text>
               )}
             </For>
+            <g class="resource-total">
             <For each={chart().segments}>
               {(segment) => (
                 <Show
@@ -230,6 +244,24 @@ function MetricChart(
                 </>
               )}
             </Show>
+            </g>
+            <For each={chart().groups}>
+              {(group) => (
+                <g class={`resource-group-${group.id}`}>
+                  <For each={group.segments}>
+                    {(segment) => (
+                      <Show when={segment.points.length > 1} fallback={
+                        <circle cx={chart().x(segment.points[0].at)} cy={chart().y(segment.points[0][metric])} r="3" class="resource-dot" />
+                      }>
+                        <polygon points={`${chart().x(segment.points[0].at)},${chart().y(0)} ${segment.upper} ${chart().x(segment.points[segment.points.length - 1].at)},${chart().y(0)}`} class="resource-area" />
+                        <polyline points={segment.upper} fill="none" class="resource-envelope" />
+                        <polyline points={segment.line} fill="none" class="resource-line" />
+                      </Show>
+                    )}
+                  </For>
+                </g>
+              )}
+            </For>
             <Show when={cursor()}>
               {(point) => (
                 <>
@@ -244,8 +276,15 @@ function MetricChart(
                     cx={chart().x(point().at)}
                     cy={chart().y(point()[metric])}
                     r="3.5"
-                    class="resource-dot"
+                    class="resource-dot resource-total"
                   />
+                  <For each={chart().groups}>
+                    {(group) => (
+                      <Show when={point().groups}>
+                        {(groups) => <circle cx={chart().x(point().at)} cy={chart().y(groups()[group.id][metric])} r="3.5" class={`resource-dot resource-group-${group.id}`} />}
+                      </Show>
+                    )}
+                  </For>
                 </>
               )}
             </Show>
@@ -259,8 +298,16 @@ function MetricChart(
                   left: `${Math.max(0, Math.min((canvas?.clientWidth || 230) - 220, (chart().x(point().at) / chart().width) * (canvas?.clientWidth || 230) - 110))}px`,
                 }}
               >
-                {formatMoment(point().at)} · {format(point()[metric])} · пик{' '}
+                {formatMoment(point().at)} · {props.serviceId ? '' : 'всего '}{format(point()[metric])} · пик{' '}
                 {format(point()[maximum] ?? point()[metric])}
+                <For each={chart().groups}>
+                  {(group) => (
+                    <div class={`resource-group-${group.id}`}>
+                      {group.label}: {format(point().groups?.[group.id][metric])} · пик{' '}
+                      {format(point().groups?.[group.id][maximum])}
+                    </div>
+                  )}
+                </For>
               </div>
             )}
           </Show>
@@ -269,7 +316,7 @@ function MetricChart(
       <div class="resource-record">
         <div>
           <span class="resource-record-label">
-            {props.compact
+            {!props.serviceId ? 'Всего · ' : ''}{props.compact
               ? 'Пик за период'
               : chart().series?.peaks
                 ? 'Максимум за всё время'
@@ -363,7 +410,7 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
     const snapshot = props.panel.snapshot(),
       project = props.project();
     return project && project.status !== 'unknown' && fresh() && snapshot?.scannedAt
-      ? { ...project, observedAt: snapshot.scannedAt }
+      ? { ...project, groups: resourceGroups(project), observedAt: snapshot.scannedAt }
       : null;
   });
   const [observed, setObserved] = createSignal<RetainedPeaks | null>(null);
@@ -399,6 +446,8 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
         {series()?.peaks ? `Рекорды с ${formatMoment(series()?.peaks?.since)}. ` : ''}Линия —
         среднее за {hours() > 24 ? 'час' : 'минуту'}, полоса — сохранённые пики. История нагрузки —
         30 дней. Время московское.
+        {' '}Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки.
+        Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка.
       </p>
       <p class="resource-error" role="status" hidden={!history.error()}>
         {history.error()}

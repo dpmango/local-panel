@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { PanelError } from './errors.ts';
 import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts';
+import { resourceGroups } from './resources.ts';
 import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, ResourcePeaks, Snapshot } from './types.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -41,6 +42,12 @@ export class Store {
       CREATE INDEX IF NOT EXISTS events_project_at ON events(project_id,at);
       CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL);
     `);
+    const sampleColumns = new Set((this.db.query('PRAGMA table_info(samples)').all() as { name: string }[]).map(column => column.name));
+    this.db.transaction(() => {
+      for (const column of ['main_cpu', 'main_memory', 'background_cpu', 'background_memory']) {
+        if (!sampleColumns.has(column)) this.db.run(`ALTER TABLE samples ADD COLUMN ${column} REAL`);
+      }
+    })();
     this.db.transaction(() => {
       if (this.meta('seeded')) return;
       for (const project of typeof seed === 'function' ? seed() : seed) this.db.query('INSERT INTO projects(id,config) VALUES(?,?)').run(project.id, JSON.stringify({ ...project, source: project.source ?? 'configured' }));
@@ -226,7 +233,8 @@ export class Store {
         }
         const previous = this.lastSample.get(project.id);
         if (previous === undefined || now < previous || now - previous >= SAMPLE_INTERVAL) {
-          this.db.query('INSERT OR IGNORE INTO samples(project_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?)').run(project.id, project.name, now, project.cpuPercent, project.memoryBytes, project.status);
+          const groups = project.status === 'unknown' ? null : resourceGroups(project);
+          this.db.query('INSERT OR IGNORE INTO samples(project_id,name,at,cpu,memory,status,main_cpu,main_memory,background_cpu,background_memory) VALUES(?,?,?,?,?,?,?,?,?,?)').run(project.id, project.name, now, project.cpuPercent, project.memoryBytes, project.status, groups?.main.cpuPercent ?? null, groups?.main.memoryBytes ?? null, groups?.background.cpuPercent ?? null, groups?.background.memoryBytes ?? null);
           for (const service of project.services.filter(service => service.workerTasks)) {
             this.db.query('INSERT OR IGNORE INTO worker_samples(project_id,service_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?,?)').run(project.id, service.id, service.name, now, service.cpuPercent, service.memoryBytes, service.status);
           }
@@ -274,14 +282,23 @@ export class Store {
       const ids = serviceId ? [projectId, serviceId] : [projectId];
       const cpu = serviceId ? "CASE WHEN status<>'unknown' THEN cpu END" : 'cpu';
       const memory = serviceId ? "CASE WHEN status<>'unknown' THEN memory END" : 'memory';
+      const groups = serviceId ? '' : `, COUNT(*) AS sample_count, COUNT(main_cpu) AS group_count,
+        AVG(main_cpu) AS main_cpu, AVG(main_memory) AS main_memory, MAX(main_cpu) AS main_cpu_max, MAX(main_memory) AS main_memory_max,
+        AVG(background_cpu) AS background_cpu, AVG(background_memory) AS background_memory, MAX(background_cpu) AS background_cpu_max, MAX(background_memory) AS background_memory_max`;
       const rows = this.db.query(`WITH buckets AS (
-        SELECT (at / ?) * ? AS at, AVG(${cpu}) AS cpu, AVG(${memory}) AS memory, MAX(${cpu}) AS cpu_max, MAX(${memory}) AS memory_max, MAX(name) AS name, MAX(at) AS latest_at
+        SELECT (at / ?) * ? AS at, AVG(${cpu}) AS cpu, AVG(${memory}) AS memory, MAX(${cpu}) AS cpu_max, MAX(${memory}) AS memory_max, MAX(name) AS name, MAX(at) AS latest_at${groups}
         FROM ${table} WHERE ${scope} AND at>=? AND at<=? GROUP BY at / ?
       ) SELECT buckets.*, latest.status FROM buckets
         JOIN ${table} latest ON ${latestScope} AND latest.at=buckets.latest_at ORDER BY buckets.at`).all(bucketMs, bucketMs, ...ids, from, to, bucketMs, ...ids) as any[];
       const project = this.getConfigs().find(p => p.id === projectId);
       const name = (serviceId ? project?.services.find(s => `${projectId}:${s.id}` === serviceId)?.name : project?.name) ?? rows.at(-1)?.name ?? serviceId ?? projectId;
-      series.push({ projectId, ...(serviceId ? { serviceId } : {}), name, peaks: serviceId ? null : this.resourcePeaks(projectId), points: rows.map(r => ({ at: new Date(r.at).toISOString(), cpuPercent: Math.round(r.cpu * 10) / 10, memoryBytes: Math.round(r.memory), maxCpuPercent: r.cpu_max, maxMemoryBytes: r.memory_max, status: r.status })) });
+      series.push({ projectId, ...(serviceId ? { serviceId } : {}), name, peaks: serviceId ? null : this.resourcePeaks(projectId), points: rows.map(r => ({
+        at: new Date(r.at).toISOString(), cpuPercent: Math.round(r.cpu * 10) / 10, memoryBytes: Math.round(r.memory), maxCpuPercent: r.cpu_max, maxMemoryBytes: r.memory_max, status: r.status,
+        ...(!serviceId && r.group_count === r.sample_count ? { groups: {
+          main: { cpuPercent: Math.round(r.main_cpu * 10) / 10, memoryBytes: Math.round(r.main_memory), maxCpuPercent: r.main_cpu_max, maxMemoryBytes: r.main_memory_max },
+          background: { cpuPercent: Math.round(r.background_cpu * 10) / 10, memoryBytes: Math.round(r.background_memory), maxCpuPercent: r.background_cpu_max, maxMemoryBytes: r.background_memory_max },
+        } } : {}),
+      })) });
     }
     const filter = projectActions ? " AND kind GLOB 'project_*'" : '';
     const rows = (serviceId

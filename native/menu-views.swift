@@ -39,7 +39,7 @@ struct PanelMenuView: View {
                                 Text("Компоненты").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 4)
                                 let primary = project.services.filter { !$0.secondary }
                                 ForEach(Array(primary.enumerated()), id: \.element.id) { index, service in
-                                    if index > 0 { Divider() }
+                                    if index > 0 { Divider().padding(.bottom, primary[index - 1].workerTasks == nil ? 0 : 8) }
                                     PanelServiceView(service: service, fresh: store.fresh, now: store.now, host: store.snapshot?.host)
                                 }
                                 let secondary = project.services.filter(\.secondary)
@@ -49,7 +49,7 @@ struct PanelMenuView: View {
                                             if index > 0 { Divider() }
                                             PanelServiceView(service: service, fresh: store.fresh, now: store.now, host: store.snapshot?.host)
                                         }
-                                    }.disclosureGroupStyle(PanelDisclosureStyle()).font(.caption).padding(.top, 3)
+                                    }.disclosureGroupStyle(PanelDisclosureStyle(details: true)).font(.caption).padding(.top, 8)
                                 }
                             }.padding(10).background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
                                 .padding(.leading, 14).padding(.top, 4)
@@ -146,19 +146,29 @@ struct PanelMenuView: View {
 }
 
 private struct PanelDisclosureStyle: DisclosureGroupStyle {
+    var details = false
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 configuration.isExpanded.toggle()
             } label: {
-                configuration.label
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 7).padding(.horizontal, 2)
+                HStack(spacing: 8) {
+                    configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                    if details {
+                        Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    }
+                }
+                    .padding(.vertical, details ? 8 : 7).padding(.horizontal, details ? 9 : 2)
+                    .background(details ? Color.primary.opacity(0.045) : .clear, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(configuration.isExpanded ? "Развёрнуто" : "Свёрнуто")
-            if configuration.isExpanded { configuration.content }
+            .accessibilityHint(configuration.isExpanded ? "Свернуть подробности" : "Раскрыть подробности")
+            if configuration.isExpanded {
+                configuration.content.padding(.top, details ? 8 : 0).padding(.horizontal, details ? 9 : 0)
+            }
         }
     }
 }
@@ -264,6 +274,8 @@ private struct PanelWorkerView: View {
     let tasks: PanelWorkerTasks
     let fresh: Bool
     let now: Date
+    @State private var expanded = false
+    @State private var diagnosticsExpanded = false
     private var available: Bool { fresh && tasks.isFresh(at: now) }
     private var queueFresh: Bool { tasks.queue?.isFresh(at: now) == true }
     private var jobs: [PanelWorkerTask] {
@@ -271,23 +283,46 @@ private struct PanelWorkerView: View {
         return [longest] + tasks.activeJobs.filter { $0.id != longest.id }
     }
 
+    private var summary: String {
+        guard available else {
+            return tasks.state == "missing" ? "Метрики ещё не опубликованы" :
+                tasks.state == "unavailable" ? "Метрики недоступны" : "Нет свежих метрик"
+        }
+        let ready = queueFresh ? tasks.queue?.readyCount.map(String.init) ?? "—" : "—"
+        let planned = queueFresh ? tasks.queue?.plannedCount.map(String.init) ?? "—" : "—"
+        return "В работе \(tasks.activeJobs.count) · Готовы \(ready) · Ждут условий \(planned)"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Divider()
-            Text("Задачи воркера").font(.callout.weight(.semibold))
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                if available {
+                    if jobs.isEmpty {
+                        Text("Сейчас ничего не выполняется").font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(jobs) { job in
+                        PanelJobView(job: job, longest: tasks.activeJobs.count > 1 && job.id == tasks.longestJobId, now: now)
+                    }
+                }
+                DisclosureGroup("Ожидание и диагностика", isExpanded: $diagnosticsExpanded) {
+                    diagnostics
+                }.disclosureGroupStyle(PanelDisclosureStyle(details: true)).font(.caption)
+            }.padding(.leading, 4)
+        } label: {
+            HStack(spacing: 8) {
+                Text("Задачи воркера").font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(summary).font(.caption.monospacedDigit())
+                    .foregroundStyle(available ? Color.secondary : .orange)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+            }
+        }.disclosureGroupStyle(PanelDisclosureStyle(details: true)).padding(.top, 6)
+    }
+
+    private var diagnostics: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if let error = tasks.error { Text(error).font(.caption).foregroundStyle(.secondary) }
             if available {
-                HStack(spacing: 20) {
-                    metric("В работе", "\(tasks.activeJobs.count)")
-                    metric("Готовы", queueFresh ? tasks.queue?.readyCount.map(String.init) ?? "—" : "—")
-                    metric("Ждут условий", queueFresh ? tasks.queue?.plannedCount.map(String.init) ?? "—" : "—")
-                }
-                if tasks.activeJobs.isEmpty {
-                    Text("Сейчас ничего не выполняется").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(jobs) { job in
-                    PanelJobView(job: job, longest: tasks.activeJobs.count > 1 && job.id == tasks.longestJobId, now: now)
-                }
                 if let queue = tasks.queue, queueFresh {
                     if let oldest = queue.oldestReady {
                         VStack(alignment: .leading, spacing: 3) {
@@ -314,10 +349,6 @@ private struct PanelWorkerView: View {
                 }
                 Text("Прогресс воркера: \(panelAge(tasks.lastProgressAt, now: now))")
                     .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text(tasks.state == "missing" ? "Метрики задач ещё не опубликованы" :
-                     tasks.state == "unavailable" ? "Метрики задач недоступны" : "Метрики задач устарели")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Text("Снимок задач: \(panelAge(tasks.sampledAt, now: now))")
                 .font(.caption2).foregroundStyle(.secondary)
@@ -329,25 +360,34 @@ private struct PanelJobView: View {
     let job: PanelWorkerTask
     let longest: Bool
     let now: Date
+    @State private var expanded = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(panelJobName(job.kind)).font(.callout.weight(.medium))
-            Text("ID \(job.id.prefix(8)) · попытка \(job.attempt)\(longest ? " · самая долгая" : "")")
-                .font(.caption2).foregroundStyle(.secondary)
-            Text("В работе: \(panelDuration(panelDate(job.startedAt).map { now.timeIntervalSince($0) }))")
-                .font(.caption.monospacedDigit())
-            Text("Последний прогресс: \(panelAge(job.lastProgressAt, now: now))")
-                .font(.caption).foregroundStyle(.secondary)
-            if job.progressKind == "started" {
-                Text("Пока подтверждено только начало").font(.caption2).foregroundStyle(.secondary)
-            }
-            if let pause = job.pause {
-                Text("Плановая пауза: \(panelReason(pause.reason))")
-                    .font(.caption).foregroundStyle(.blue)
-                Text("До \(panelMoment(pause.until))\(panelDate(pause.until).map { $0 <= now } == true ? " · срок наступил" : "")")
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(job.kind) · ID \(job.id.prefix(8)) · попытка \(job.attempt)")
                     .font(.caption2).foregroundStyle(.secondary)
+                Text("Последний прогресс: \(panelAge(job.lastProgressAt, now: now))")
+                    .font(.caption).foregroundStyle(.secondary)
+                if job.progressKind == "started" {
+                    Text("Пока подтверждено только начало").font(.caption2).foregroundStyle(.secondary)
+                }
+                if let pause = job.pause {
+                    Text("Плановая пауза: \(panelReason(pause.reason))")
+                        .font(.caption).foregroundStyle(.blue)
+                    Text("До \(panelMoment(pause.until))\(panelDate(pause.until).map { $0 <= now } == true ? " · срок наступил" : "")")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+        } label: {
+            HStack(spacing: 6) {
+                Text(panelJobName(job.kind)).font(.callout.weight(.medium)).lineLimit(1)
+                if longest { Image(systemName: "timer").help("Самая долгая попытка").foregroundStyle(.secondary) }
+                if job.pause != nil { Image(systemName: "pause.circle").help("Плановая пауза").foregroundStyle(.secondary) }
+                Spacer()
+                Text(panelDuration(panelDate(job.startedAt).map { now.timeIntervalSince($0) }))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+        }.disclosureGroupStyle(PanelDisclosureStyle(details: true))
     }
 }
 

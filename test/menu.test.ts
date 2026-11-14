@@ -41,6 +41,10 @@ test.skipIf(process.platform !== 'darwin')('native menu decodes the TS contract 
     unknown: { ...base, projects: [{ ...project, status: 'unknown' }] },
     coverage: { ...base, projects: [project, { ...project, id: 'unknown', status: 'unknown', cpuPercent: 999 }] },
     excess: { ...base, host: { cpuCount: 2, memoryBytes: 1024 ** 3 }, projects: [{ ...project, cpuPercent: 300 }] },
+    processTasks: { ...base, projects: [{ ...project, services: [
+      ['test', 'Тесты · Bun'], ['lint', 'Lint · ESLint'],
+      ['typecheck', 'Проверка типов · TypeScript'], ['build', 'Сборка · Vite'],
+    ].map(([kind, name], index) => ({ ...project.services[0]!, id: `active:task-${kind}-fixture`, name: name!, kind: 'discovered', pids: [100 + index], workerTasks: undefined })) }] },
   };
   const webURLs = {
     web: 'http://127.0.0.1:3048/dashboard', webIPv6: 'https://[::1]:3048/', webRemote: 'http://example.com:3048/',
