@@ -10,7 +10,10 @@
     "build:menu": "bun scripts/build-menu.ts",
     "dev": "vite build --watch",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "docs:dev": "vitepress dev docs --host 127.0.0.1",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs --host 127.0.0.1"
   },
   "dependencies": {
     "solid-js": "^1.9.19"
@@ -18,6 +21,9 @@
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vite-plugin-solid": "^2.11.16"
-  }
+    "vite-plugin-solid": "^2.11.16",
+    "vitepress": "1.6.4"
+  },
+  "description": "A local macOS dashboard for development projects, processes, ports, and logs",
+  "license": "MIT"
 }

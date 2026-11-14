@@ -1,3 +1,4 @@
+import { t, tService, localeTag } from "../i18n.ts";
 import {
   For,
   Show,
@@ -25,7 +26,7 @@ function normalizeLegacy(
   source: { serviceId?: string; serviceName?: string }
 ): LogReport {
   if (data.entries) return {
-    entries: data.entries.map(entry => ({ ...entry, serviceId: source?.serviceId || '', serviceName: source?.serviceName || 'Лог' })),
+    entries: data.entries.map(entry => ({ ...entry, serviceId: source?.serviceId || '', serviceName: source?.serviceName || t("Лог") })),
     truncated: data.truncated,
     updatedAt: data.updatedAt,
     missing: data.missing,
@@ -42,7 +43,7 @@ function normalizeLegacy(
       source: data.source,
       label: data.label,
       serviceId: source?.serviceId || '',
-      serviceName: source?.serviceName || 'Лог',
+      serviceName: source?.serviceName || t("Лог"),
       at: null,
       fileUpdatedAt: data.updatedAt,
       level: errorPattern.test(text) ? 'error' : warningPattern.test(text) ? 'warn' : 'unknown',
@@ -87,17 +88,21 @@ export function Logs(props: PanelProps) {
     panel
       .project()
       ?.services.find((service) => service.logs.some((source) => source.id === sourceId));
+  const entryServiceName = (entry: LogEntry) => {
+    const service = sourceService(entry.source);
+    return service ? tService(service) : entry.serviceName;
+  };
   const active = createMemo(
     () => panel.visible() && panel.route().view === 'projects' && Boolean(panel.project())
   );
   const filterEntries = (entries: LogEntry[]) => {
-    const search = query().toLocaleLowerCase('ru-RU'),
+    const search = query().toLocaleLowerCase(localeTag()),
       level = panel.route().logLevel;
     return entries.filter(
       (entry) =>
         (!search ||
-          `${entry.text} ${entry.serviceName} ${entry.label || ''}`
-            .toLocaleLowerCase('ru-RU')
+          `${entry.text} ${entryServiceName(entry)} ${entry.label || ''}`
+            .toLocaleLowerCase(localeTag())
             .includes(search)) &&
         (level === 'all' ||
           (level === 'error' && entry.level === 'error') ||
@@ -106,24 +111,24 @@ export function Logs(props: PanelProps) {
   };
   const filtered = createMemo(() => filterEntries(state.report?.entries || []));
   const errors = createMemo(() =>
-    [error(), ...(state.report?.errors || []).map((item) => `${item.source}: ${item.error}`)]
+    [t(error()), ...(state.report?.errors || []).map((item) => `${item.source}: ${t(item.error)}`)]
       .filter(Boolean)
       .join('\n')
   );
   const empty = createMemo(() =>
     !panel.project()
-      ? 'Выберите проект.'
+      ? t("Выберите проект.")
       : !state.report && loading()
-        ? 'Читаем последние записи…'
+        ? t("Читаем последние записи…")
         : !state.report && error()
-          ? 'Не удалось прочитать журнал. Причина указана выше.'
+          ? t("Не удалось прочитать журнал. Причина указана выше.")
           : state.report?.missing
-            ? 'Файл лога ещё не создан. Панель проверит его снова.'
+            ? t("Файл лога ещё не создан. Панель проверит его снова.")
             : state.report?.entries.length && !filtered().length
-              ? 'Нет записей по выбранному фильтру.'
+              ? t("Нет записей по выбранному фильтру.")
               : !sources().length
-                ? 'Логи этого проекта пока не подключены. Источники можно указать в настройках.'
-                : 'В загруженном хвосте пока нет записей.'
+                ? t("Логи этого проекта пока не подключены. Источники можно указать в настройках.")
+                : t("В загруженном хвосте пока нет записей.")
   );
   let output!: HTMLDivElement;
   let downloadLink!: HTMLAnchorElement;
@@ -165,7 +170,7 @@ export function Logs(props: PanelProps) {
       )
         return;
       if ((sourceId && !('lines' in data)) || (!sourceId && !('entries' in data)))
-        throw new Error('Панель вернула некорректный ответ журнала.');
+        throw new Error(t("Панель вернула некорректный ответ журнала."));
       const service = sourceService(sourceId);
       const next =
         'lines' in data
@@ -203,8 +208,8 @@ export function Logs(props: PanelProps) {
         return;
       setError(
         current.signal.reason === 'timeout'
-          ? 'Журнал не ответил за 10 секунд. Повторим чтение автоматически.'
-          : errorMessage(cause, 'Не удалось прочитать журнал.')
+          ? t("Журнал не ответил за 10 секунд. Повторим чтение автоматически.")
+          : errorMessage(cause, t("Не удалось прочитать журнал."))
       );
     } finally {
       clearTimeout(timeout);
@@ -266,15 +271,15 @@ export function Logs(props: PanelProps) {
     filtered()
       .map(
         (entry) =>
-          `${entry.at ? formatMoment(entry.at) : `Время записи неизвестно; файл ${formatMoment(entry.fileUpdatedAt)}`} [${entry.serviceName} / ${entry.label || entry.source}]\n${entry.text}`
+          `${entry.at ? formatMoment(entry.at) : t("Время записи неизвестно; файл {0}", {"0": formatMoment(entry.fileUpdatedAt)})} [${entryServiceName(entry)} / ${entry.label || entry.source}]\n${entry.text}`
       )
       .join('\n\n');
   async function copy() {
     try {
       await navigator.clipboard.writeText(exportText());
-      panel.notify('Загруженные записи по текущему фильтру скопированы.');
+      panel.notify(t("Загруженные записи по текущему фильтру скопированы."));
     } catch {
-      panel.notify('Браузер не разрешил копирование. Можно скачать журнал в .txt.', true);
+      panel.notify(t("Браузер не разрешил копирование. Можно скачать журнал в .txt."), true);
     }
   }
   function download() {
@@ -300,25 +305,25 @@ export function Logs(props: PanelProps) {
     >
       <div class="section-heading log-heading">
         <div class="log-heading-label">
-          <h2 id="logs-heading">Логи</h2>
-          <span class="section-context">Последние записи · период графиков не ограничивает журнал</span>
+          <h2 id="logs-heading">{t("Логи")}</h2>
+          <span class="section-context">{t("Последние записи · период графиков не ограничивает журнал")}</span>
           <span id="log-service-name" class="section-context">
             {panel.route().sourceId
               ? sourceService(panel.route().sourceId)?.name || ''
-              : 'Все компоненты'}
+              : t("Все компоненты")}
           </span>
         </div>
         <div class="log-live-state" id="log-live-state" classList={{ paused: paused() }}>
           <span class="live-dot" aria-hidden="true" />
-          <span id="log-refresh-state">{paused() ? 'На паузе' : 'Обновление каждые 2 с'}</span>
+          <span id="log-refresh-state">{paused() ? t("На паузе") : t("Обновление каждые 2 с")}</span>
         </div>
       </div>
       <div class="log-controls">
         <label class="source-field">
-          <span class="field-label">Источник</span>
+          <span class="field-label">{t("Источник")}</span>
           <select
             id="log-source"
-            aria-label="Источник логов"
+            aria-label={t("Источник логов")}
             onChange={(event) => {
               const sourceId = event.currentTarget.value,
                 service = sourceService(sourceId);
@@ -326,12 +331,11 @@ export function Logs(props: PanelProps) {
             }}
           >
             <option value="" selected={!panel.route().sourceId}>
-              Общий журнал проекта
-            </option>
+              {t("Общий журнал проекта")}</option>
             <For each={sources()}>
               {(source) => (
                 <option value={source.id} selected={panel.route().sourceId === source.id}>
-                  {sourceService(source.id)?.name} / {source.label}
+                  {tService(sourceService(source.id))} / {source.label}
                 </option>
               )}
             </For>
@@ -342,18 +346,18 @@ export function Logs(props: PanelProps) {
           <input
             type="search"
             id="log-search"
-            placeholder="Найти в строках"
-            aria-label="Поиск в логах"
+            placeholder={t("Найти в строках")}
+            aria-label={t("Поиск в логах")}
             autocomplete="off"
             value={query()}
             onInput={(event) => changeFilter(() => setQuery(event.currentTarget.value))}
           />
         </label>
         <label class="level-field">
-          <span class="sr-only">Уровень строк</span>
+          <span class="sr-only">{t("Уровень строк")}</span>
           <select
             id="log-level"
-            aria-label="Уровень строк"
+            aria-label={t("Уровень строк")}
             value={panel.route().logLevel}
             onChange={(event) =>
               changeFilter(() =>
@@ -361,9 +365,9 @@ export function Logs(props: PanelProps) {
               )
             }
           >
-            <option value="all">Все уровни</option>
-            <option value="error">Ошибки</option>
-            <option value="warning">Предупреждения</option>
+            <option value="all">{t("Все уровни")}</option>
+            <option value="error">{t("Ошибки")}</option>
+            <option value="warning">{t("Предупреждения")}</option>
           </select>
         </label>
       </div>
@@ -379,7 +383,7 @@ export function Logs(props: PanelProps) {
             <span id="pause-icon" aria-hidden="true">
               {paused() ? '▷' : 'Ⅱ'}
             </span>
-            <span id="pause-label">{paused() ? 'Продолжить' : 'Пауза'}</span>
+            <span id="pause-label">{paused() ? t("Продолжить") : t("Пауза")}</span>
           </button>
           <button
             id="log-reload"
@@ -389,8 +393,7 @@ export function Logs(props: PanelProps) {
             onClick={() => load(true)}
           >
             <Icon name="refresh" />
-            Обновить
-          </button>
+            {t("Обновить")}</button>
         </div>
         <div class="log-output-actions">
           <button
@@ -401,7 +404,7 @@ export function Logs(props: PanelProps) {
             hidden={!unread()}
             onClick={jumpToLatest}
           >
-            К новым строкам ({unread()})
+            {t("К новым строкам (")}{unread()})
           </button>
           <button
             id="log-copy"
@@ -410,8 +413,7 @@ export function Logs(props: PanelProps) {
             disabled={!filtered().length}
             onClick={copy}
           >
-            Копировать
-          </button>
+            {t("Копировать")}</button>
           <button
             id="log-export"
             class="button button-quiet"
@@ -419,8 +421,7 @@ export function Logs(props: PanelProps) {
             disabled={!filtered().length}
             onClick={download}
           >
-            Скачать .txt
-          </button>
+            {t("Скачать .txt")}</button>
           <label class="check-label">
             <input
               id="log-autoscroll"
@@ -431,7 +432,7 @@ export function Logs(props: PanelProps) {
                 if (autoscroll()) jumpToLatest();
               }}
             />
-            <span>Автопрокрутка</span>
+            <span>{t("Автопрокрутка")}</span>
           </label>
         </div>
       </div>
@@ -448,7 +449,7 @@ export function Logs(props: PanelProps) {
         ref={output}
         id="log-output"
         class="log-output"
-        aria-label="Последние записи журнала"
+        aria-label={t("Последние записи журнала")}
         onScroll={() => {
           if (atBottom()) setUnread(0);
         }}
@@ -462,14 +463,14 @@ export function Logs(props: PanelProps) {
               <article class={`log-entry log-entry-${entry.level}`}>
                 <div class="log-entry-header">
                   <span class="log-entry-source">
-                    {entry.serviceName} / {entry.label || entry.source}
+                    {entryServiceName(entry)} / {entry.label || entry.source}
                   </span>
                   <span class="log-entry-time">
-                    {entry.at ? formatMoment(entry.at) : 'Время записи неизвестно'}
+                    {entry.at ? formatMoment(entry.at) : t("Время записи неизвестно")}
                   </span>
                   <Show when={!entry.at && entry.fileUpdatedAt}>
                     <span class="log-entry-file-time">
-                      Файл: {formatMoment(entry.fileUpdatedAt)}
+                      {t("Файл: ")}{formatMoment(entry.fileUpdatedAt)}
                     </span>
                   </Show>
                 </div>
@@ -482,12 +483,12 @@ export function Logs(props: PanelProps) {
       <div class="log-footer">
         <span id="log-count">
           {state.report
-            ? `${filtered().length} из ${state.report.entries.length} записей / поиск только в загруженном хвосте${state.report.truncated ? ' / выборка ограничена по объёму' : ''}`
-            : 'Выборка: до 200 строк'}
+            ? t("{0} из {1} записей / поиск только в загруженном хвосте{2}", {"0": filtered().length, "1": state.report.entries.length, "2": state.report.truncated ? t(" / выборка ограничена по объёму") : ''})
+            : t("Выборка: до 200 строк")}
         </span>
         <span id="log-updated">
           {state.report?.updatedAt
-            ? `${state.report.legacy ? 'Файл обновлён в' : 'Выборка прочитана в'} ${formatMoment(state.report.updatedAt)}`
+            ? `${state.report.legacy ? t("Файл обновлён в") : t("Выборка прочитана в")} ${formatMoment(state.report.updatedAt)}`
             : ''}
         </span>
       </div>

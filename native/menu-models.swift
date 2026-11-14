@@ -1,5 +1,56 @@
 import Foundation
 
+func panelResolveLanguage(_ preferences: [String]) -> String {
+    let supported = ["en", "ru", "zh-CN", "de", "es", "fr", "ja", "pt-BR"]
+    for preference in preferences {
+        let tag = preference.replacingOccurrences(of: "_", with: "-").lowercased()
+        if let exact = supported.first(where: { $0.lowercased() == tag }) { return exact }
+        if let base = supported.first(where: { $0.split(separator: "-").first?.lowercased() == tag.split(separator: "-").first?.lowercased() }) { return base }
+    }
+    return "en"
+}
+let panelLanguage = panelResolveLanguage(Locale.preferredLanguages)
+private func panelCatalog(_ language: String) -> [String: String] {
+    guard let url = Bundle.main.url(forResource: "system-" + language, withExtension: "json"),
+          let data = try? Data(contentsOf: url),
+          let values = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+    return values
+}
+private let panelEnglish = panelCatalog("en")
+private let panelTranslations = panelCatalog(panelLanguage)
+private let panelTemplates: [(String, NSRegularExpression, [String])] = panelEnglish.keys.filter { $0.contains("{") }.sorted {
+    $0.count > $1.count
+}.compactMap { key in
+    let placeholder = try! NSRegularExpression(pattern: #"\{(\w+)\}"#)
+    let source = key as NSString
+    let matches = placeholder.matches(in: key, range: NSRange(location: 0, length: source.length))
+    guard !matches.isEmpty else { return nil }
+    var pattern = "^", cursor = 0, names: [String] = []
+    for match in matches {
+        pattern += NSRegularExpression.escapedPattern(for: source.substring(with: NSRange(location: cursor, length: match.range.location - cursor))) + "([\\s\\S]*?)"
+        names.append(source.substring(with: match.range(at: 1)))
+        cursor = match.range.location + match.range.length
+    }
+    pattern += NSRegularExpression.escapedPattern(for: source.substring(from: cursor)) + "$"
+    return (key, try! NSRegularExpression(pattern: pattern), names)
+}
+
+func panelText(_ message: String) -> String {
+    if panelLanguage == "ru" { return message }
+    if let exact = panelTranslations[message] ?? panelEnglish[message] { return exact }
+    let source = message as NSString
+    for (key, pattern, names) in panelTemplates {
+        guard let match = pattern.firstMatch(in: message, range: NSRange(location: 0, length: source.length)) else { continue }
+        var result = panelTranslations[key] ?? panelEnglish[key] ?? key
+        for (index, name) in names.enumerated() {
+            result = result.replacingOccurrences(of: "{" + name + "}", with: source.substring(with: match.range(at: index + 1)))
+        }
+        return result
+    }
+    return message
+}
+
+
 struct PanelSnapshot: Decodable {
     let scannedAt: String?
     let intervalMs: Double
@@ -64,7 +115,7 @@ struct PanelResourceSummary {
 
 enum PanelProjectFilter: String, CaseIterable {
     case active, all
-    var title: String { self == .active ? "Работающие" : "Все, включая архив" }
+    var title: String { self == .active ? panelText("Работающие") : panelText("Все, включая архив") }
 }
 
 struct PanelHost: Decodable {
@@ -222,47 +273,47 @@ private func freshSample(_ stamp: String?, at now: Date, limit: TimeInterval) ->
 }
 
 func panelDuration(_ seconds: Double?) -> String {
-    guard let seconds, seconds.isFinite else { return "нет данных" }
+    guard let seconds, seconds.isFinite else { return panelText("нет данных") }
     let value = max(0, Int(seconds))
-    if value < 60 { return "\(value) с" }
-    if value < 3600 { return "\(value / 60) мин \(value % 60) с" }
-    return "\(value / 3600) ч \(value % 3600 / 60) мин"
+    if value < 60 { return panelText("\(value) с") }
+    if value < 3600 { return panelText("\(value / 60) мин \(value % 60) с") }
+    return panelText("\(value / 3600) ч \(value % 3600 / 60) мин")
 }
 
 func panelAge(_ stamp: String?, now: Date) -> String {
-    guard let date = panelDate(stamp) else { return "нет данных" }
-    return "\(panelDuration(now.timeIntervalSince(date))) назад"
+    guard let date = panelDate(stamp) else { return panelText("нет данных") }
+    return panelText("\(panelDuration(now.timeIntervalSince(date))) назад")
 }
 
 func panelMoment(_ stamp: String?) -> String {
-    guard let date = panelDate(stamp) else { return "срок не определён" }
-    return date.formatted(.dateTime.locale(Locale(identifier: "ru_RU")).day().month().hour().minute())
+    guard let date = panelDate(stamp) else { return panelText("срок не определён") }
+    return date.formatted(.dateTime.locale(Locale(identifier: panelLanguage)).day().month().hour().minute())
 }
 
 func panelCPU(_ value: Double) -> String {
-    value.formatted(.number.locale(Locale(identifier: "ru_RU")).precision(.fractionLength(0...1))) + "%"
+    value.formatted(.number.locale(Locale(identifier: panelLanguage)).precision(.fractionLength(0...1))) + "%"
 }
 
 func panelMemory(_ bytes: Double) -> String {
-    if bytes < 1_073_741_824 { return "\(Int((bytes / 1_048_576).rounded())) МБ" }
-    return (bytes / 1_073_741_824).formatted(.number.locale(Locale(identifier: "ru_RU")).precision(.fractionLength(0...1))) + " ГБ"
+    if bytes < 1_073_741_824 { return panelText("\(Int((bytes / 1_048_576).rounded())) МБ") }
+    return (bytes / 1_073_741_824).formatted(.number.locale(Locale(identifier: panelLanguage)).precision(.fractionLength(0...1))) + panelText(" ГБ")
 }
 
 func panelJobName(_ code: String) -> String {
-    ["source.collect": "Сбор", "source.survey": "Обзор источника",
-     "source.resolve": "Подготовка источника", "source.discover": "Поиск источников",
-     "source.preview": "Предпросмотр источника", "intent.classify": "Анализ",
-     "intent.classify_batch": "Анализ", "inbox.receive": "Получение входящих",
-     "inbox.dialogs.sync": "Синхронизация диалогов", "inbox.history.sync": "Синхронизация истории",
-     "account.check": "Проверка аккаунта", "account.updates.connect": "Подключение обновлений"][code] ?? code
+    ["source.collect": panelText("Сбор"), "source.survey": panelText("Обзор источника"),
+     "source.resolve": panelText("Подготовка источника"), "source.discover": panelText("Поиск источников"),
+     "source.preview": panelText("Предпросмотр источника"), "intent.classify": panelText("Анализ"),
+     "intent.classify_batch": panelText("Анализ"), "inbox.receive": panelText("Получение входящих"),
+     "inbox.dialogs.sync": panelText("Синхронизация диалогов"), "inbox.history.sync": panelText("Синхронизация истории"),
+     "account.check": panelText("Проверка аккаунта"), "account.updates.connect": panelText("Подключение обновлений")][code] ?? code
 }
 
 func panelReason(_ code: String) -> String {
-    ["scheduled": "Запланировано на позже", "app_paused": "Пауза приложения",
-     "account_busy": "Аккаунт занят", "source_pause": "Межисточниковая пауза",
-     "work_window": "Ожидание рабочего окна", "retry_backoff": "Пауза перед повтором",
-     "telegram_limit": "Ограничение Telegram", "recovery_wait": "Восстановление связи",
-     "onboarding_priority": "Приоритет подготовки аккаунта", "model_capacity": "Ожидание слота модели",
-     "comment_page": "Пауза между страницами", "network_retry": "Повтор сетевого запроса",
-     "planned_wait": "Плановое ожидание"][code] ?? code
+    ["scheduled": panelText("Запланировано на позже"), "app_paused": panelText("Пауза приложения"),
+     "account_busy": panelText("Аккаунт занят"), "source_pause": panelText("Межисточниковая пауза"),
+     "work_window": panelText("Ожидание рабочего окна"), "retry_backoff": panelText("Пауза перед повтором"),
+     "telegram_limit": panelText("Ограничение Telegram"), "recovery_wait": panelText("Восстановление связи"),
+     "onboarding_priority": panelText("Приоритет подготовки аккаунта"), "model_capacity": panelText("Ожидание слота модели"),
+     "comment_page": panelText("Пауза между страницами"), "network_retry": panelText("Повтор сетевого запроса"),
+     "planned_wait": panelText("Плановое ожидание")][code] ?? code
 }

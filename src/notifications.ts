@@ -1,4 +1,5 @@
 import { PanelError } from './errors.ts';
+import { resolveLocale, translateRendered } from './i18n.ts';
 import { resolve } from 'node:path';
 import { runCommand } from './system.ts';
 import type { Store } from './store.ts';
@@ -34,8 +35,14 @@ function cveFindings(report: SoftwareReport, config: ProjectConfig[]) {
   return findings;
 }
 
+let notificationLocale: Promise<string> | undefined;
 export async function sendMacNotification(message: Message) {
-  await runCommand([NOTIFIER, message.title, message.body]);
+  notificationLocale ??= runCommand(['/usr/bin/defaults', 'read', '-g', 'AppleLanguages'])
+    .then(value => resolveLocale(value.match(/[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*/g) ?? []))
+    .catch(() => resolveLocale([Intl.DateTimeFormat().resolvedOptions().locale]));
+  const locale = await notificationLocale;
+  await runCommand([NOTIFIER, translateRendered(locale, message.title),
+    message.body.split('\n').map(line => translateRendered(locale, line)).join('\n')]);
 }
 
 export class Notifications {

@@ -1,3 +1,4 @@
+import { localeTag } from "../i18n.ts";
 import type { Snapshot, SoftwareReport } from '../types.ts';
 import { isFreshSnapshot, filterProjects } from './format.ts';
 import { buildCatalog, selectCatalog, securityStatus } from './software.ts';
@@ -10,7 +11,7 @@ export function summarizeResources(snapshot: Snapshot | null) {
       (a, b) =>
         Number(a.status === 'unknown') - Number(b.status === 'unknown') ||
         b[metric] - a[metric] ||
-        a.name.localeCompare(b.name, 'ru')
+        a.name.localeCompare(b.name, localeTag())
     );
   const ids = new Set(projects.map((project) => project.id));
   const workers = projects.flatMap((project) =>

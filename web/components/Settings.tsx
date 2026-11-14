@@ -1,3 +1,4 @@
+import { t, locale, localeTag } from "../i18n.ts";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import type { Accessor, JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
@@ -161,19 +162,19 @@ function ServiceEditor(props: ServiceEditorProps) {
     props.service()[name];
   return (
     <details class="service-editor" open>
-      <summary class="service-editor-summary">{field('name') || 'Новый компонент'}</summary>
+      <summary class="service-editor-summary">{field('name') || t("Новый компонент")}</summary>
       <div class="service-editor-grid">
         <Field
-          label="Название"
+          label={t("Название")}
           name="name"
           value={field('name')}
           onInput={(value) => props.onChange('name', value)}
           disabled={props.pending()}
           required
-          placeholder="Веб-приложение"
+          placeholder={t("Веб-приложение")}
         />
         <Field
-          label="ID компонента"
+          label={t("ID компонента")}
           name="id"
           value={field('id')}
           onInput={(value) => props.onChange('id', value)}
@@ -183,7 +184,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="web"
         />
         <Field
-          label="Назначение"
+          label={t("Назначение")}
           name="kind"
           value={field('kind')}
           onInput={(value) => props.onChange('kind', value)}
@@ -192,7 +193,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="web, api, worker, database"
         />
         <Field
-          label="Среда выполнения"
+          label={t("Среда выполнения")}
           name="runtime"
           value={field('runtime')}
           onInput={(value) => props.onChange('runtime', value)}
@@ -209,7 +210,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="com.my-project.server"
         />
         <Field
-          label="TCP-порт"
+          label={t("TCP-порт")}
           name="port"
           type="number"
           min="1"
@@ -220,7 +221,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="3000"
         />
         <Field
-          label="Адрес приложения"
+          label={t("Адрес приложения")}
           name="url"
           type="url"
           value={field('url')}
@@ -229,7 +230,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="http://127.0.0.1:3000"
         />
         <Field
-          label="Адрес HTTP-проверки"
+          label={t("Адрес HTTP-проверки")}
           name="probe"
           type="url"
           value={field('probe')}
@@ -238,7 +239,7 @@ function ServiceEditor(props: ServiceEditorProps) {
           placeholder="http://127.0.0.1:3000/health"
         />
         <label class="form-field">
-          <span class="field-label">Ожидаемое состояние</span>
+          <span class="field-label">{t("Ожидаемое состояние")}</span>
           <select
             name="expected"
             value={field('expected')}
@@ -247,20 +248,20 @@ function ServiceEditor(props: ServiceEditorProps) {
               props.onChange('expected', event.currentTarget.value as ServiceDraft['expected'])
             }
           >
-            <option value="running">Должен работать</option>
-            <option value="stopped">Должен быть выключен</option>
-            <option value="manual">Ручной режим</option>
+            <option value="running">{t("Должен работать")}</option>
+            <option value="stopped">{t("Должен быть выключен")}</option>
+            <option value="manual">{t("Ручной режим")}</option>
           </select>
         </label>
         <Check
-          label="Разрешить управление этим LaunchAgent"
+          label={t("Разрешить управление этим LaunchAgent")}
           name="control"
           checked={field('control')}
           onChange={(value) => props.onChange('control', value)}
           disabled={props.pending()}
         />
         <Field
-          label="Файлы логов"
+          label={t("Файлы логов")}
           name="logs"
           value={field('logs')}
           onInput={(value) => props.onChange('logs', value)}
@@ -268,23 +269,23 @@ function ServiceEditor(props: ServiceEditorProps) {
           multiline
           wide
           placeholder={'data/server.log\n.local/logs/worker.log'}
-          hint="По одному пути в строке, относительно папки проекта."
+          hint={t("По одному пути в строке, относительно папки проекта.")}
         />
       </div>
       <fieldset class="activity-fields">
-        <legend>Активность фонового процесса</legend>
+        <legend>{t("Активность фонового процесса")}</legend>
         <div class="service-editor-grid">
           <Field
-            label="Файл heartbeat"
+            label={t("Файл heartbeat")}
             name="heartbeat"
             value={field('heartbeat')}
             onInput={(value) => props.onChange('heartbeat', value)}
             disabled={props.pending()}
             placeholder=".local/worker.health.json"
-            hint="Относительный путь; допускается один * в имени файла."
+            hint={t("Относительный путь; допускается один * в имени файла.")}
           />
           <Field
-            label="Поле времени heartbeat"
+            label={t("Поле времени heartbeat")}
             name="heartbeatField"
             value={field('heartbeatField')}
             onInput={(value) => props.onChange('heartbeatField', value)}
@@ -292,7 +293,7 @@ function ServiceEditor(props: ServiceEditorProps) {
             placeholder="updated_at"
           />
           <Field
-            label="Допустимый возраст, секунд"
+            label={t("Допустимый возраст, секунд")}
             name="maxAgeSeconds"
             type="number"
             min="1"
@@ -302,7 +303,7 @@ function ServiceEditor(props: ServiceEditorProps) {
             placeholder="120"
           />
           <Field
-            label="Лог успешных действий"
+            label={t("Лог успешных действий")}
             name="successLog"
             value={field('successLog')}
             onInput={(value) => props.onChange('successLog', value)}
@@ -310,14 +311,14 @@ function ServiceEditor(props: ServiceEditorProps) {
             placeholder=".local/logs/worker.log"
           />
           <Field
-            label="Фраза успешного действия"
+            label={t("Фраза успешного действия")}
             name="successContains"
             value={field('successContains')}
             onInput={(value) => props.onChange('successContains', value)}
             disabled={props.pending()}
             wide
             placeholder="Job completed"
-            hint="Время последнего успеха берётся из достоверного timestamp записи."
+            hint={t("Время последнего успеха берётся из достоверного timestamp записи.")}
           />
         </div>
       </fieldset>
@@ -327,8 +328,7 @@ function ServiceEditor(props: ServiceEditorProps) {
         disabled={props.pending()}
         onClick={() => props.onRemove()}
       >
-        Убрать компонент из настройки
-      </button>
+        {t("Убрать компонент из настройки")}</button>
     </details>
   );
 }
@@ -367,10 +367,14 @@ export function Settings(props: PanelProps) {
       .sort(
         (a, b) =>
           Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) ||
-          (a.group || '').localeCompare(b.group || '', 'ru') ||
-          a.name.localeCompare(b.name, 'ru')
+          (a.group || '').localeCompare(b.group || '', localeTag()) ||
+          a.name.localeCompare(b.name, localeTag())
       )
   );
+  createEffect(on(locale, () => {
+    setMessage('');
+    setEditorMessage('');
+  }, { defer: true }));
   function feedback(text: string, error = false, editor = false) {
     (editor ? setEditorMessage : setMessage)(text);
     (editor ? setEditorError : setMessageError)(error);
@@ -415,7 +419,7 @@ export function Settings(props: PanelProps) {
           if (panel.editor() !== id) return;
           const project = id ? registry.projects.find((item) => item.id === id) || null : null;
           if (id && !project) {
-            feedback('Проекта уже нет в каталоге. Обновите список.', true);
+            feedback(t("Проекта уже нет в каталоге. Обновите список."), true);
             panel.closeEditor();
             return;
           }
@@ -423,7 +427,7 @@ export function Settings(props: PanelProps) {
           if (!dialog.open) dialog.showModal();
           fields.querySelector('input')?.focus();
         } catch (error) {
-          feedback(errorMessage(error, 'Не удалось загрузить настройки.'), true);
+          feedback(errorMessage(error, t("Не удалось загрузить настройки.")), true);
           panel.closeEditor();
         }
       }
@@ -435,7 +439,7 @@ export function Settings(props: PanelProps) {
     try {
       await panel.refreshRegistry();
     } catch (error) {
-      feedback(errorMessage(error, 'Не удалось загрузить настройки.'), true);
+      feedback(errorMessage(error, t("Не удалось загрузить настройки.")), true);
     }
   }
   function readDraft(): ProjectConfig {
@@ -496,7 +500,7 @@ export function Settings(props: PanelProps) {
   ) {
     if (pending()) return;
     setPending(true);
-    feedback('Сохраняем настройки…', false, editor);
+    feedback(t("Сохраняем настройки…"), false, editor);
     try {
       panel.acceptRegistry(
         await panel.api('/api/projects', {
@@ -507,8 +511,8 @@ export function Settings(props: PanelProps) {
       if (editor) panel.closeEditor();
       feedback(
         archiving
-          ? `Проект «${project.name}» ${project.archived ? 'перемещён в архив' : 'возвращён из архива'}. Файлы и службы не менялись.`
-          : `Настройки «${project.name}» сохранены. Команды не выполнялись.`
+          ? t("Проект «{0}» {1}. Файлы и службы не менялись.", {"0": project.name, "1": project.archived ? t("перемещён в архив") : t("возвращён из архива")})
+          : t("Настройки «{0}» сохранены. Команды не выполнялись.", {"0": project.name})
       );
       void panel.refreshSnapshot();
     } catch (error) {
@@ -516,10 +520,10 @@ export function Settings(props: PanelProps) {
         await recoverConflict(
           editor,
           editor
-            ? 'Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.'
-            : 'Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.'
+            ? t("Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.")
+            : t("Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.")
         );
-      else feedback(errorMessage(error, 'Не удалось сохранить настройки.'), true, editor);
+      else feedback(errorMessage(error, t("Не удалось сохранить настройки.")), true, editor);
       if (editor) editorBody.scrollTop = 0;
     } finally {
       setPending(false);
@@ -541,16 +545,15 @@ export function Settings(props: PanelProps) {
     if (
       pending() ||
       !(await panel.confirm({
-        title: `Удалить настройку «${project.name}»?`,
-        description:
-          'Файлы и службы останутся на месте. Работающий процесс может появиться снова; чтобы исключить его из обзора, лучше скрыть проект.',
-        confirmLabel: 'Удалить настройку',
+        title: t("Удалить настройку «{0}»?", {"0": project.name}),
+        get description() { return t("Файлы и службы останутся на месте. Работающий процесс может появиться снова; чтобы исключить его из обзора, лучше скрыть проект."); },
+        get confirmLabel() { return t("Удалить настройку"); },
         danger: true,
       }))
     )
       return;
     setPending(true);
-    feedback('Удаляем проект из панели…', false, editor);
+    feedback(t("Удаляем проект из панели…"), false, editor);
     try {
       panel.acceptRegistry(
         await panel.api(`/api/projects/${encodeURIComponent(project.id)}`, {
@@ -559,15 +562,15 @@ export function Settings(props: PanelProps) {
         })
       );
       if (editor) panel.closeEditor();
-      feedback(`Настройка «${project.name}» удалена. Файлы проекта не изменялись.`);
+      feedback(t("Настройка «{0}» удалена. Файлы проекта не изменялись.", {"0": project.name}));
       void panel.refreshSnapshot();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409)
         await recoverConflict(
           editor,
-          'Каталог изменился в другой вкладке. Список обновлён; удаление не повторялось.'
+          t("Каталог изменился в другой вкладке. Список обновлён; удаление не повторялось.")
         );
-      else feedback(errorMessage(error, 'Не удалось удалить настройку.'), true, editor);
+      else feedback(errorMessage(error, t("Не удалось удалить настройку.")), true, editor);
       if (editor) editorBody.scrollTop = 0;
     } finally {
       setPending(false);
@@ -577,9 +580,9 @@ export function Settings(props: PanelProps) {
     if (
       pending() ||
       !(await panel.confirm({
-        title: 'Загрузить актуальную карточку?',
-        description: 'Несохранённые изменения формы будут заменены настройками из каталога.',
-        confirmLabel: 'Загрузить карточку',
+        get title() { return t("Загрузить актуальную карточку?"); },
+        get description() { return t("Несохранённые изменения формы будут заменены настройками из каталога."); },
+        get confirmLabel() { return t("Загрузить карточку"); },
       }))
     )
       return;
@@ -595,24 +598,22 @@ export function Settings(props: PanelProps) {
     <>
       <div class="page-heading">
         <div>
-          <h1>Настройки проектов</h1>
+          <h1>{t("Настройки проектов")}</h1>
           <p class="page-description">
-            Состав компонентов, проверки и источники активности. Сохранение не выполняет команды.
-          </p>
+            {t("Состав компонентов, проверки и источники активности. Сохранение не выполняет команды.")}</p>
         </div>
         <div class="settings-header-actions">
           <select
-            aria-label="Проекты в настройках"
+            aria-label={t("Проекты в настройках")}
             value={catalogFilter()}
             disabled={pending()}
             onChange={(event) => setCatalogFilter(event.currentTarget.value)}
           >
-            <option value="current">Без архивных</option>
-            <option value="all">Все, включая архив</option>
+            <option value="current">{t("Без архивных")}</option>
+            <option value="all">{t("Все, включая архив")}</option>
           </select>
           <button type="button" class="button button-quiet" disabled={pending()} onClick={reload}>
-            Обновить каталог
-          </button>
+            {t("Обновить каталог")}</button>
           <button
             type="button"
             class="button button-link"
@@ -620,17 +621,16 @@ export function Settings(props: PanelProps) {
             onClick={() => panel.openEditor()}
           >
             <Icon name="plus" />
-            Добавить проект
-          </button>
+            {t("Добавить проект")}</button>
         </div>
       </div>
-      <Show when={message()}>
+      <Show when={t(message())}>
         <div
           class="notice action-notice"
           classList={{ 'notice-error': messageError() }}
           role="status"
         >
-          {message()}
+          {t(message())}
         </div>
       </Show>
       <div class="settings-list">
@@ -639,8 +639,8 @@ export function Settings(props: PanelProps) {
           fallback={
             <p class="settings-empty">
               {panel.registry()
-                ? 'Нет проектов в этом фильтре. Выберите «Все, включая архив» или добавьте проект.'
-                : 'Загружаем каталог…'}
+                ? t("Нет проектов в этом фильтре. Выберите «Все, включая архив» или добавьте проект.")
+                : t("Загружаем каталог…")}
             </p>
           }
         >
@@ -655,10 +655,10 @@ export function Settings(props: PanelProps) {
                 <div class="settings-project-meta">
                   {[
                     project.group,
-                    project.archived ? 'В архиве' : '',
-                    project.hidden ? 'Скрыт' : '',
-                    project.quiet ? 'Без уведомлений' : '',
-                    `Компонентов: ${project.services.length}`,
+                    project.archived ? t("В архиве") : '',
+                    project.hidden ? t("Скрыт") : '',
+                    project.quiet ? t("Без уведомлений") : '',
+                    t("Компонентов: {0}", {"0": project.services.length}),
                   ]
                     .filter(Boolean)
                     .join(' / ')}
@@ -671,8 +671,7 @@ export function Settings(props: PanelProps) {
                   disabled={pending()}
                   onClick={() => panel.openEditor(project.id)}
                 >
-                  Настроить
-                </button>
+                  {t("Настроить")}</button>
                 <button
                   type="button"
                   class="button button-quiet"
@@ -686,7 +685,7 @@ export function Settings(props: PanelProps) {
                     )
                   }
                 >
-                  {project.archived ? 'Из архива' : 'В архив'}
+                  {project.archived ? t("Из архива") : t("В архив")}
                 </button>
                 <button
                   type="button"
@@ -694,8 +693,7 @@ export function Settings(props: PanelProps) {
                   disabled={pending()}
                   onClick={() => removeProject(project)}
                 >
-                  Удалить настройку
-                </button>
+                  {t("Удалить настройку")}</button>
               </div>
             </article>
           )}
@@ -722,7 +720,7 @@ export function Settings(props: PanelProps) {
           >
             <div class="editor-header">
               <h2 id="project-editor-heading">
-                {original() ? `Настроить ${original()?.name}` : 'Добавить проект'}
+                {original() ? t("Настроить {0}", {"0": original()?.name}) : t("Добавить проект")}
               </h2>
               <button
                 type="button"
@@ -730,17 +728,16 @@ export function Settings(props: PanelProps) {
                 disabled={pending()}
                 onClick={() => panel.closeEditor()}
               >
-                Закрыть
-              </button>
+                {t("Закрыть")}</button>
             </div>
             <div ref={editorBody} class="editor-body">
-              <Show when={editorMessage()}>
+              <Show when={t(editorMessage())}>
                 <div
                   class="notice action-notice"
                   classList={{ 'notice-error': editorError() }}
                   role="status"
                 >
-                  {editorMessage()}
+                  {t(editorMessage())}
                 </div>
               </Show>
               <Show when={conflict()}>
@@ -750,22 +747,21 @@ export function Settings(props: PanelProps) {
                   disabled={pending()}
                   onClick={reloadEditor}
                 >
-                  Загрузить актуальную карточку
-                </button>
+                  {t("Загрузить актуальную карточку")}</button>
               </Show>
               <div ref={fields} class="project-fields">
                 <div class="project-editor-grid">
                   <Field
-                    label="Название проекта"
+                    label={t("Название проекта")}
                     name="projectName"
                     value={draft.name}
                     onInput={(value) => setDraft('name', value)}
                     disabled={pending()}
                     required
-                    placeholder="Мой проект"
+                    placeholder={t("Мой проект")}
                   />
                   <Field
-                    label="ID проекта"
+                    label={t("ID проекта")}
                     name="projectId"
                     value={draft.id}
                     onInput={(value) => setDraft('id', value)}
@@ -776,7 +772,7 @@ export function Settings(props: PanelProps) {
                     placeholder="my-project"
                   />
                   <Field
-                    label="Папка проекта"
+                    label={t("Папка проекта")}
                     name="projectPath"
                     value={draft.path}
                     onInput={(value) => setDraft('path', value)}
@@ -786,26 +782,26 @@ export function Settings(props: PanelProps) {
                     placeholder="/Users/admin/projects/my-project"
                   />
                   <Field
-                    label="Стек"
+                    label={t("Стек")}
                     name="projectStack"
                     value={draft.stack}
                     onInput={(value) => setDraft('stack', value)}
                     disabled={pending()}
                     placeholder="Bun, TypeScript, Solid"
-                    hint="Названия через запятую."
+                    hint={t("Названия через запятую.")}
                   />
                   <Field
-                    label="Группа"
+                    label={t("Группа")}
                     name="projectGroup"
                     value={draft.group}
                     onInput={(value) => setDraft('group', value)}
                     disabled={pending()}
-                    placeholder="Рабочие, личные…"
+                    placeholder={t("Рабочие, личные…")}
                   />
                 </div>
                 <div class="project-preferences">
                   <Check
-                    label="Избранный"
+                    label={t("Избранный")}
                     name="projectFavorite"
                     checked={draft.favorite}
                     onChange={(value) => setDraft('favorite', value)}
@@ -813,7 +809,7 @@ export function Settings(props: PanelProps) {
                     class="settings-check"
                   />
                   <Check
-                    label="Скрыть из обзора"
+                    label={t("Скрыть из обзора")}
                     name="projectHidden"
                     checked={draft.hidden}
                     onChange={(value) => setDraft('hidden', value)}
@@ -821,7 +817,7 @@ export function Settings(props: PanelProps) {
                     class="settings-check"
                   />
                   <Check
-                    label="Не присылать уведомления"
+                    label={t("Не присылать уведомления")}
                     name="projectQuiet"
                     checked={draft.quiet}
                     onChange={(value) => setDraft('quiet', value)}
@@ -831,7 +827,7 @@ export function Settings(props: PanelProps) {
                 </div>
               </div>
               <div class="section-heading editor-services-heading">
-                <h3>Компоненты</h3>
+                <h3>{t("Компоненты")}</h3>
                 <button
                   type="button"
                   class="button button-link"
@@ -843,8 +839,7 @@ export function Settings(props: PanelProps) {
                     ])
                   }
                 >
-                  Добавить компонент
-                </button>
+                  {t("Добавить компонент")}</button>
               </div>
               <div class="service-fields">
                 <For each={draft.services}>
@@ -870,7 +865,7 @@ export function Settings(props: PanelProps) {
               </div>
             </div>
             <div class="editor-footer">
-              <span class="editor-save-hint">Меняются только настройки панели.</span>
+              <span class="editor-save-hint">{t("Меняются только настройки панели.")}</span>
               <div class="editor-footer-actions">
                 <Show when={original()}>
                   <button
@@ -879,7 +874,7 @@ export function Settings(props: PanelProps) {
                     disabled={pending()}
                     onClick={() => saveEditor(true)}
                   >
-                    {draft.archived ? 'Из архива' : 'В архив'}
+                    {draft.archived ? t("Из архива") : t("В архив")}
                   </button>
                   <button
                     type="button"
@@ -887,12 +882,10 @@ export function Settings(props: PanelProps) {
                     disabled={pending()}
                     onClick={() => removeProject(original(), true)}
                   >
-                    Удалить проект
-                  </button>
+                    {t("Удалить проект")}</button>
                 </Show>
                 <button type="submit" class="button button-primary" disabled={pending()}>
-                  Сохранить
-                </button>
+                  {t("Сохранить")}</button>
               </div>
             </div>
           </form>

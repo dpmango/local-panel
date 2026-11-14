@@ -25,9 +25,9 @@ struct PanelMenuView: View {
                     }
                     if store.fresh, !store.issues.isEmpty { issues }
                     if projects.isEmpty {
-                        Text(store.snapshot == nil ? "Подключаемся к локальной панели…" :
-                             favoritesOnly ? "Нет подходящих избранных проектов" :
-                             projectFilter == .active ? "Работающих проектов нет" : "Проекты не найдены")
+                        Text(store.snapshot == nil ? panelText("Подключаемся к локальной панели…") :
+                             favoritesOnly ? panelText("Нет подходящих избранных проектов") :
+                             projectFilter == .active ? panelText("Работающих проектов нет") : panelText("Проекты не найдены"))
                             .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(28)
                     }
                     ForEach(projects) { project in
@@ -36,7 +36,7 @@ struct PanelMenuView: View {
                             set: { if $0 { expandedProjects.insert(project.id) } else { expandedProjects.remove(project.id) } }
                         )) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("Компоненты").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 4)
+                                Text(panelText("Компоненты")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 4)
                                 let primary = project.services.filter { !$0.secondary }
                                 ForEach(Array(primary.enumerated()), id: \.element.id) { index, service in
                                     if index > 0 { Divider().padding(.bottom, primary[index - 1].workerTasks == nil ? 0 : 8) }
@@ -44,7 +44,7 @@ struct PanelMenuView: View {
                                 }
                                 let secondary = project.services.filter(\.secondary)
                                 if !secondary.isEmpty {
-                                    DisclosureGroup("Другие остановленные компоненты: \(secondary.count)") {
+                                    DisclosureGroup(panelText("Другие остановленные компоненты: \(secondary.count)")) {
                                         ForEach(Array(secondary.enumerated()), id: \.element.id) { index, service in
                                             if index > 0 { Divider() }
                                             PanelServiceView(service: service, fresh: store.fresh, now: store.now, host: store.snapshot?.host)
@@ -58,16 +58,16 @@ struct PanelMenuView: View {
                         }
                         .disclosureGroupStyle(PanelDisclosureStyle())
                     }
-                    Text("В значке: внешнее кольцо — 1 ядро / 1 ГБ, внутренние — рост до жёлтого и красного уровней панели. RAM — RSS.")
+                    Text(panelText("В значке: внешнее кольцо — 1 ядро / 1 ГБ, внутренние — рост до жёлтого и красного уровней панели. RAM — RSS."))
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(.horizontal, 20).padding(.bottom, 16)
             }
             HStack {
-                Button("Открыть панель", systemImage: "arrow.up.right.square") {
+                Button(panelText("Открыть панель"), systemImage: "arrow.up.right.square") {
                     NSWorkspace.shared.open(URL(string: "http://127.0.0.1:8480/")!)
                 }
                 Spacer()
-                Button("Выйти") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+                Button(panelText("Выйти")) { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
             }.buttonStyle(.borderless).font(.callout).padding(18)
         }
         .frame(width: 480, height: 640)
@@ -78,25 +78,25 @@ struct PanelMenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Проекты").font(.title3.weight(.semibold))
-                    Text("Наблюдение: \(panelAge(store.snapshot?.scannedAt, now: store.now))")
+                    Text(panelText("Проекты")).font(.title3.weight(.semibold))
+                    Text(panelText("Наблюдение: \(panelAge(store.snapshot?.scannedAt, now: store.now))"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 HStack(spacing: 4) {
-                    headerButton("Работающие проекты", icon: "play.circle", selected: projectFilter == .active) { projectFilter = .active }
-                    headerButton("Все проекты, включая архив", icon: "square.grid.2x2", selected: projectFilter == .all) { projectFilter = .all }
-                    headerButton("Только избранные", icon: favoritesOnly ? "star.fill" : "star", selected: favoritesOnly) { favoritesOnly.toggle() }
-                    headerButton("Обновить сводку", icon: "arrow.clockwise") { store.refresh() }
+                    headerButton(panelText("Работающие проекты"), icon: "play.circle", selected: projectFilter == .active) { projectFilter = .active }
+                    headerButton(panelText("Все проекты, включая архив"), icon: "square.grid.2x2", selected: projectFilter == .all) { projectFilter = .all }
+                    headerButton(panelText("Только избранные"), icon: favoritesOnly ? "star.fill" : "star", selected: favoritesOnly) { favoritesOnly.toggle() }
+                    headerButton(panelText("Обновить сводку"), icon: "arrow.clockwise") { store.refresh() }
                         .disabled(store.refreshing).keyboardShortcut("r")
-                }.accessibilityElement(children: .contain).accessibilityLabel("Фильтры проектов и обновление")
+                }.accessibilityElement(children: .contain).accessibilityLabel(panelText("Фильтры проектов и обновление"))
             }
             HStack(spacing: 20) {
                 let resources = store.resources
-                metric("Работают", store.fresh ? "\(resources?.runningCount ?? 0) / \(resources?.projectCount ?? 0)" : "—")
+                metric(panelText("Работают"), store.fresh ? "\(resources?.runningCount ?? 0) / \(resources?.projectCount ?? 0)" : "—")
                 Spacer()
                 VStack(alignment: .trailing, spacing: 5) {
-                    Text(resources?.incomplete == true ? "CPU / RAM · неполные данные" : "CPU / RAM проектов")
+                    Text(resources?.incomplete == true ? panelText("CPU / RAM · неполные данные") : panelText("CPU / RAM проектов"))
                         .font(.caption).foregroundStyle(.secondary)
                     PanelResources(cpu: resources?.cpuPercent ?? 0, memory: resources?.memoryBytes ?? 0,
                                    available: store.fresh && resources?.cpuPercent != nil, host: store.snapshot?.host)
@@ -115,13 +115,13 @@ struct PanelMenuView: View {
 
     private var issues: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label("Требуют внимания: \(store.issues.count)", systemImage: "exclamationmark.triangle.fill")
+            Label(panelText("Требуют внимания: \(store.issues.count)"), systemImage: "exclamationmark.triangle.fill")
                 .font(.callout.weight(.semibold)).foregroundStyle(.orange)
             ForEach(showAllIssues ? store.issues : Array(store.issues.prefix(3))) { issue in
                 Text(issue.message).font(.callout).textSelection(.enabled)
             }
             if store.issues.count > 3 {
-                Button(showAllIssues ? "Свернуть" : "Показать все") { showAllIssues.toggle() }.buttonStyle(.borderless)
+                Button(showAllIssues ? panelText("Свернуть") : panelText("Показать все")) { showAllIssues.toggle() }.buttonStyle(.borderless)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
@@ -135,7 +135,7 @@ struct PanelMenuView: View {
                     Text(project.name).font(.body.weight(.semibold)).lineLimit(1)
                     if project.favorite == true { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary) }
                 }
-                Text((store.fresh ? panelStatusName(project.status) : "Последнее наблюдение") + (project.archived == true ? " · В архиве" : ""))
+                Text((store.fresh ? panelStatusName(project.status) : panelText("Последнее наблюдение")) + (project.archived == true ? panelText(" · В архиве") : ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
@@ -164,8 +164,8 @@ private struct PanelDisclosureStyle: DisclosureGroupStyle {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(configuration.isExpanded ? "Развёрнуто" : "Свёрнуто")
-            .accessibilityHint(configuration.isExpanded ? "Свернуть подробности" : "Раскрыть подробности")
+            .accessibilityValue(configuration.isExpanded ? panelText("Развёрнуто") : panelText("Свёрнуто"))
+            .accessibilityHint(configuration.isExpanded ? panelText("Свернуть подробности") : panelText("Раскрыть подробности"))
             if configuration.isExpanded {
                 configuration.content.padding(.top, details ? 8 : 0).padding(.horizontal, details ? 9 : 0)
             }
@@ -193,8 +193,8 @@ private struct PanelResources: View {
             }
         }.font(.caption.monospacedDigit()).fixedSize()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : "Нет текущих данных о нагрузке")
-            .help("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac.")
+            .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : panelText("Нет текущих данных о нагрузке"))
+            .help(panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac."))
     }
 
     private func ring(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {
@@ -234,14 +234,14 @@ private struct PanelServiceView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(service.name).font(.callout.weight(.medium))
                     HStack(spacing: 5) {
-                        Text(fresh ? panelStatusName(service.status, service: true) : "Последнее наблюдение")
+                        Text(fresh ? panelStatusName(service.status, service: true) : panelText("Последнее наблюдение"))
                         Text("· \(service.runtime)")
                         ForEach(service.endpoints, id: \.port) { endpoint in
                             if fresh, !service.pids.isEmpty, let url = service.browserURL(for: endpoint.port) {
                                 Link(":\(String(endpoint.port))", destination: url)
                                     .foregroundStyle(Color.accentColor)
                                     .help(url.absoluteString)
-                                    .accessibilityLabel("Открыть \(service.name) на порту \(String(endpoint.port))")
+                                    .accessibilityLabel(panelText("Открыть \(service.name) на порту \(String(endpoint.port))"))
                             } else { Text(":\(String(endpoint.port))") }
                         }
                     }.font(.caption).foregroundStyle(.secondary)
@@ -259,7 +259,7 @@ private struct PanelServiceView: View {
                         Text(activity.detail).font(.caption).foregroundStyle(.orange)
                     }
                     if service.workerTasks == nil, let success = activity.lastSuccessAt {
-                        Text("Последний успех: \(panelAge(success, now: now))").font(.caption).foregroundStyle(.secondary)
+                        Text(panelText("Последний успех: \(panelAge(success, now: now))")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -285,12 +285,12 @@ private struct PanelWorkerView: View {
 
     private var summary: String {
         guard available else {
-            return tasks.state == "missing" ? "Метрики ещё не опубликованы" :
-                tasks.state == "unavailable" ? "Метрики недоступны" : "Нет свежих метрик"
+            return tasks.state == "missing" ? panelText("Метрики ещё не опубликованы") :
+                tasks.state == "unavailable" ? panelText("Метрики недоступны") : panelText("Нет свежих метрик")
         }
         let ready = queueFresh ? tasks.queue?.readyCount.map(String.init) ?? "—" : "—"
         let planned = queueFresh ? tasks.queue?.plannedCount.map(String.init) ?? "—" : "—"
-        return "В работе \(tasks.activeJobs.count) · Готовы \(ready) · Ждут условий \(planned)"
+        return panelText("В работе \(tasks.activeJobs.count) · Готовы \(ready) · Ждут условий \(planned)")
     }
 
     var body: some View {
@@ -298,19 +298,19 @@ private struct PanelWorkerView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if available {
                     if jobs.isEmpty {
-                        Text("Сейчас ничего не выполняется").font(.caption).foregroundStyle(.secondary)
+                        Text(panelText("Сейчас ничего не выполняется")).font(.caption).foregroundStyle(.secondary)
                     }
                     ForEach(jobs) { job in
                         PanelJobView(job: job, longest: tasks.activeJobs.count > 1 && job.id == tasks.longestJobId, now: now)
                     }
                 }
-                DisclosureGroup("Ожидание и диагностика", isExpanded: $diagnosticsExpanded) {
+                DisclosureGroup(panelText("Ожидание и диагностика"), isExpanded: $diagnosticsExpanded) {
                     diagnostics
                 }.disclosureGroupStyle(PanelDisclosureStyle(details: true)).font(.caption)
             }.padding(.leading, 4)
         } label: {
             HStack(spacing: 8) {
-                Text("Задачи воркера").font(.callout.weight(.semibold)).lineLimit(1)
+                Text(panelText("Задачи воркера")).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(summary).font(.caption.monospacedDigit())
                     .foregroundStyle(available ? Color.secondary : .orange)
@@ -326,31 +326,31 @@ private struct PanelWorkerView: View {
                 if let queue = tasks.queue, queueFresh {
                     if let oldest = queue.oldestReady {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Дольше всех готова к запуску").font(.caption.weight(.semibold))
+                            Text(panelText("Дольше всех готова к запуску")).font(.caption.weight(.semibold))
                             Text(panelJobName(oldest.kind)).font(.caption)
                             Text("≈ \(panelDuration(oldest.waitSeconds)) · ID \(oldest.id.prefix(8))")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
                     if !queue.planned.isEmpty {
-                        Text("Причины ожидания").font(.caption.weight(.semibold))
+                        Text(panelText("Причины ожидания")).font(.caption.weight(.semibold))
                         ForEach(Array(queue.planned.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(panelReason(item.reason)) · \(item.count)").font(.caption)
-                                Text(item.until == nil ? "Срок не определён" : "До \(panelMoment(item.until))")
+                                Text(item.until == nil ? panelText("Срок не определён") : panelText("До \(panelMoment(item.until))"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    Text("Очередь: \(panelAge(queue.sampledAt, now: now)). Ожидание — оценка на момент снимка.")
+                    Text(panelText("Очередь: \(panelAge(queue.sampledAt, now: now)). Ожидание — оценка на момент снимка."))
                         .font(.caption2).foregroundStyle(.secondary)
                 } else {
-                    Text("Очередь неизвестна: свежего снимка нет").font(.caption).foregroundStyle(.secondary)
+                    Text(panelText("Очередь неизвестна: свежего снимка нет")).font(.caption).foregroundStyle(.secondary)
                 }
-                Text("Прогресс воркера: \(panelAge(tasks.lastProgressAt, now: now))")
+                Text(panelText("Прогресс воркера: \(panelAge(tasks.lastProgressAt, now: now))"))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Снимок задач: \(panelAge(tasks.sampledAt, now: now))")
+            Text(panelText("Снимок задач: \(panelAge(tasks.sampledAt, now: now))"))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -364,25 +364,25 @@ private struct PanelJobView: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(job.kind) · ID \(job.id.prefix(8)) · попытка \(job.attempt)")
+                Text(panelText("\(job.kind) · ID \(job.id.prefix(8)) · попытка \(job.attempt)"))
                     .font(.caption2).foregroundStyle(.secondary)
-                Text("Последний прогресс: \(panelAge(job.lastProgressAt, now: now))")
+                Text(panelText("Последний прогресс: \(panelAge(job.lastProgressAt, now: now))"))
                     .font(.caption).foregroundStyle(.secondary)
                 if job.progressKind == "started" {
-                    Text("Пока подтверждено только начало").font(.caption2).foregroundStyle(.secondary)
+                    Text(panelText("Пока подтверждено только начало")).font(.caption2).foregroundStyle(.secondary)
                 }
                 if let pause = job.pause {
-                    Text("Плановая пауза: \(panelReason(pause.reason))")
+                    Text(panelText("Плановая пауза: \(panelReason(pause.reason))"))
                         .font(.caption).foregroundStyle(.blue)
-                    Text("До \(panelMoment(pause.until))\(panelDate(pause.until).map { $0 <= now } == true ? " · срок наступил" : "")")
+                    Text(panelText("До \(panelMoment(pause.until))\(panelDate(pause.until).map { $0 <= now } == true ? panelText(" · срок наступил") : "")"))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
         } label: {
             HStack(spacing: 6) {
                 Text(panelJobName(job.kind)).font(.callout.weight(.medium)).lineLimit(1)
-                if longest { Image(systemName: "timer").help("Самая долгая попытка").foregroundStyle(.secondary) }
-                if job.pause != nil { Image(systemName: "pause.circle").help("Плановая пауза").foregroundStyle(.secondary) }
+                if longest { Image(systemName: "timer").help(panelText("Самая долгая попытка")).foregroundStyle(.secondary) }
+                if job.pause != nil { Image(systemName: "pause.circle").help(panelText("Плановая пауза")).foregroundStyle(.secondary) }
                 Spacer()
                 Text(panelDuration(panelDate(job.startedAt).map { now.timeIntervalSince($0) }))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -404,16 +404,16 @@ private struct PanelStatus: View {
     }
     var body: some View {
         Image(systemName: "circle.fill").foregroundStyle(color).font(.system(size: 8))
-            .frame(width: 12).accessibilityLabel(fresh ? panelStatusName(status, service: service) : "Нет свежих данных")
+            .frame(width: 12).accessibilityLabel(fresh ? panelStatusName(status, service: service) : panelText("Нет свежих данных"))
     }
 }
 
 private func panelStatusName(_ status: String, service: Bool = false) -> String {
     let names = service
-        ? ["responding": "HTTP доступен", "listening": "Порт открыт", "running": "Процесс работает",
-           "stopped": "Выключен", "unavailable": "Не отвечает", "unknown": "Нет данных"]
-        : ["running": "Работает", "partial": "Требует внимания", "stopped": "Остановлен", "unknown": "Нет данных"]
-    return names[status] ?? "Нет данных"
+        ? ["responding": panelText("HTTP доступен"), "listening": panelText("Порт открыт"), "running": panelText("Процесс работает"),
+           "stopped": panelText("Выключен"), "unavailable": panelText("Не отвечает"), "unknown": panelText("Нет данных")]
+        : ["running": panelText("Работает"), "partial": panelText("Требует внимания"), "stopped": panelText("Остановлен"), "unknown": panelText("Нет данных")]
+    return names[status] ?? panelText("Нет данных")
 }
 
 private func metric(_ title: String, _ value: String) -> some View {

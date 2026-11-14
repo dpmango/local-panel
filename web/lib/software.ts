@@ -1,3 +1,4 @@
+import { t, localeTag } from "../i18n.ts";
 import { isFreshSnapshot } from './format.ts';
 import { compareSoftwareVersions, versionBranch } from '../../src/software-versions.ts';
 import type {
@@ -148,13 +149,13 @@ export function securityStatus(p: Pick<SoftwareItem, 'public' | 'check'>): Secur
     failed,
     incomplete: !['clear', 'risk'].includes(kind) || aged || failed,
     label: {
-      risk: `Совпадений: ${advisories.length}`,
-      clear: 'Нет совпадений',
-      skipped: 'Проверка пропущена',
-      unsupported: 'Нет источника',
-      error: 'Ошибка проверки',
-      stale: 'Данные устарели',
-      unknown: 'Не проверено',
+      risk: t("Совпадений: {0}", {"0": advisories.length}),
+      get clear() { return t("Нет совпадений"); },
+      get skipped() { return t("Проверка пропущена"); },
+      get unsupported() { return t("Нет источника"); },
+      get error() { return t("Ошибка проверки"); },
+      get stale() { return t("Данные устарели"); },
+      get unknown() { return t("Не проверено"); },
     }[kind],
   };
 }
@@ -214,7 +215,7 @@ export function selectCatalog(
   query = '',
   filter: SoftwareFilter = 'all'
 ): CatalogSelection {
-  const words = query.trim().toLocaleLowerCase('ru-RU').split(/\s+/).filter(Boolean);
+  const words = query.trim().toLocaleLowerCase(localeTag()).split(/\s+/).filter(Boolean);
   const base = items.filter(
     (p) =>
       (scope === 'all' ||
@@ -223,7 +224,7 @@ export function selectCatalog(
         (!p.project && p.usage.some((u) => u.id === scope))) &&
       words.every((word) =>
         `${nameOf(p)} ${p.name} ${p.version} ${p.usage.map((p) => p.name).join(' ')} ${p.check?.advisories.map((v) => [v.id, ...v.aliases].join(' ')).join(' ') || ''}`
-          .toLocaleLowerCase('ru-RU')
+          .toLocaleLowerCase(localeTag())
           .includes(word)
       )
   );
@@ -251,7 +252,7 @@ export function selectCatalog(
       (SEVERITY[securityStatus(b).severity]?.[1] || 0) -
         (SEVERITY[securityStatus(a).severity]?.[1] || 0) ||
       Number(b.check?.update === 'available') - Number(a.check?.update === 'available') ||
-      nameOf(a).localeCompare(nameOf(b), 'ru') ||
+      nameOf(a).localeCompare(nameOf(b), localeTag()) ||
       compare(parts(b.version) || [], parts(a.version) || [])
   );
   return {
@@ -266,7 +267,7 @@ export function selectCatalog(
 export function updateInfo(p: SoftwareItem): UpdateInfo {
   if (p.public === false || p.check?.security === 'skipped')
     return {
-      primary: 'Проверка пропущена',
+      get primary() { return t("Проверка пропущена"); },
       available: false,
       other: null,
       failed: false,
@@ -290,12 +291,12 @@ export function updateInfo(p: SoftwareItem): UpdateInfo {
       newer && branch
         ? branch
         : branch
-          ? 'Ветка актуальна'
+          ? t("Ветка актуальна")
           : c?.branchAt
-            ? !installed ? 'Формат версии не распознан' : p.ecosystem === 'Homebrew' ? 'Нет формулы текущей ветки' : 'В реестре нет выпусков ветки'
+            ? !installed ? t("Формат версии не распознан") : p.ecosystem === 'Homebrew' ? t("Нет формулы текущей ветки") : t("В реестре нет выпусков ветки")
             : c?.latest && !installed
             ? c.latest
-            : 'Ветка не проверена',
+            : t("Ветка не проверена"),
     available: Boolean(newer),
     other: c?.latest && installed && versionBranch(p, c.latest) && !same(c.latest) ? c.latest : null,
     failed: Boolean(c?.updateError),

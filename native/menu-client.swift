@@ -35,9 +35,9 @@ final class PanelRedirectPolicy: NSObject, URLSessionTaskDelegate {
 
     var notice: String? {
         if let connectionError { return connectionError }
-        if awaitingObservation { return "Ожидаем свежее наблюдение" }
-        if snapshot?.error != nil { return "Ошибка сбора. Показано последнее наблюдение" }
-        if !fresh { return "Данные устарели. Текущее состояние неизвестно" }
+        if awaitingObservation { return panelText("Ожидаем свежее наблюдение") }
+        if snapshot?.error != nil { return panelText("Ошибка сбора. Показано последнее наблюдение") }
+        if !fresh { return panelText("Данные устарели. Текущее состояние неизвестно") }
         return nil
     }
 
@@ -74,10 +74,12 @@ final class PanelRedirectPolicy: NSObject, URLSessionTaskDelegate {
             guard let self else { return }
             defer { self.request = nil; self.refreshing = false; self.now = Date() }
             do {
-                let (data, response) = try await session.data(from: URL(string: "http://127.0.0.1:8480/api/snapshot")!)
+                var request = URLRequest(url: URL(string: "http://127.0.0.1:8480/api/snapshot")!)
+                request.setValue(panelLanguage, forHTTPHeaderField: "Accept-Language")
+                let (data, response) = try await session.data(for: request)
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    connectionError = "Панель не вернула снимок. Повторим подключение"
+                    connectionError = panelText("Панель не вернула снимок. Повторим подключение")
                     return
                 }
                 snapshot = try JSONDecoder().decode(PanelSnapshot.self, from: data)
@@ -86,9 +88,9 @@ final class PanelRedirectPolicy: NSObject, URLSessionTaskDelegate {
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch is DecodingError {
-                connectionError = "Формат данных панели изменился. Обновите приложение"
+                connectionError = panelText("Формат данных панели изменился. Обновите приложение")
             } catch {
-                connectionError = "Нет связи с Local Panel. Повторим подключение"
+                connectionError = panelText("Нет связи с Local Panel. Повторим подключение")
             }
         }
     }

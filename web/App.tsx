@@ -1,3 +1,4 @@
+import { t, locale, setLocale, supportedLocales } from "./i18n.ts";
 import type { Panel, ConfirmOptions, View } from './types.ts';
 import { createEffect, createMemo, ErrorBoundary, For, onCleanup, onMount, Show } from 'solid-js';
 import { createPanel } from './state.ts';
@@ -22,16 +23,16 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
     <dialog
       ref={dialog}
       class="confirmation-dialog"
-      aria-label={`Подтверждение: ${props.options.title}`}
+      aria-label={t("Подтверждение: {0}", {"0": props.options.title})}
       aria-describedby="confirmation-description"
       onCancel={(event) => {
         event.preventDefault();
         props.panel.answerConfirmation(false);
       }}
     >
-      <h2 class="confirmation-title">{props.options.title}</h2>
+      <h2 class="confirmation-title">{t(props.options.title)}</h2>
       <p id="confirmation-description" class="confirmation-description">
-        {props.options.description || props.options.message}
+        {t(props.options.description || props.options.message)}
       </p>
       <div class="confirmation-actions">
         <button
@@ -40,14 +41,13 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
           class="button button-link"
           onClick={() => props.panel.answerConfirmation(false)}
         >
-          Отмена
-        </button>
+          {t("Отмена")}</button>
         <button
           type="button"
           class={`button ${props.options.danger ? 'button-danger' : 'button-primary'}`}
           onClick={() => props.panel.answerConfirmation(true)}
         >
-          {props.options.confirmLabel || 'Подтвердить'}
+          {t(props.options.confirmLabel || "Подтвердить")}
         </button>
       </div>
     </dialog>
@@ -56,24 +56,25 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
 
 function Panel() {
   const panel = createPanel();
+  createEffect(() => { document.documentElement.lang = locale(); });
   const security = createMemo(() => summarizeSecurity(panel.software(), panel.snapshot(), panel.now()));
   const securityLabel = () => security()
-    ? `Запущенные среды с CVE: ${security()!.activeRisk.length}; зависимости с CVE из lock-файлов: ${security()!.lockRisk.length}`
-    : 'CVE ещё не собраны: запущенные среды / зависимости из lock-файлов';
+    ? t("Запущенные среды с CVE: {0}; зависимости с CVE из lock-файлов: {1}", {"0": security()!.activeRisk.length, "1": security()!.lockRisk.length})
+    : t("CVE ещё не собраны: запущенные среды / зависимости из lock-файлов");
   const fresh = () => isFreshSnapshot(panel.snapshot(), panel.now());
   const error = () => panel.snapshot()?.error || panel.transportError();
   const connection = () =>
     !panel.visible()
-      ? 'Обновление на паузе'
+      ? t("Обновление на паузе")
       : !fresh() && panel.snapshot()?.scannedAt
-        ? 'Данные устарели'
+        ? t("Данные устарели")
         : error()
-          ? 'Сбор с ошибкой'
+          ? t("Сбор с ошибкой")
           : !panel.snapshot()?.scannedAt
-            ? 'Первый сбор…'
+            ? t("Первый сбор…")
             : panel.connected()
-              ? 'Обновляется'
-              : 'Переподключение…';
+              ? t("Обновляется")
+              : t("Переподключение…");
   const issues = createMemo(() =>
     (panel.snapshot()?.issues || []).filter(
       (issue) =>
@@ -82,8 +83,8 @@ function Panel() {
   );
   const notificationLabel = () =>
     panel.notificationReport()?.enabled
-      ? 'Выключить системные уведомления'
-      : 'Включить системные уведомления';
+      ? t("Выключить системные уведомления")
+      : t("Включить системные уведомления");
   const notificationDisabled = () =>
     !panel.sessionReady() || !panel.notificationReport()?.available || panel.notificationPending();
   createEffect(() => {
@@ -111,7 +112,7 @@ function Panel() {
   return (
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="#/dashboard" aria-label="Local Panel — главная">
+        <a class="brand" href="#/dashboard" aria-label={t("Local Panel — главная")}>
           <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
             <rect
               x="3.5"
@@ -131,7 +132,7 @@ function Panel() {
           </svg>
           <span>Local Panel</span>
         </a>
-        <nav class="view-nav" aria-label="Разделы панели">
+        <nav class="view-nav" aria-label={t("Разделы панели")}>
           <For
             each={
               [
@@ -152,7 +153,7 @@ function Panel() {
                 aria-pressed={panel.route().view === entry[0]}
                 onClick={() => panel.navigate(entry[0])}
               >
-                {entry[1]}
+                {t(entry[1])}
                 <Show when={entry[0] === 'software'}>
                   <span class="nav-count nav-cve-count" role="img" aria-label={securityLabel()} title={securityLabel()}>
                     <span classList={{ 'has-risk': Boolean(security()?.activeRisk.length) }}>
@@ -197,12 +198,22 @@ function Panel() {
           <span id="connection-text">{connection()}</span>
         </div>
         <div class="header-actions">
+          <select
+            id="language-selector"
+            class="language-selector"
+            aria-label={t('Язык')}
+            title={t('Язык')}
+            value={locale()}
+            onChange={(event) => setLocale(event.currentTarget.value)}
+          >
+            <For each={supportedLocales}>{(language) => <option value={language.value}>{language.label}</option>}</For>
+          </select>
           <button
             id="notification-toggle"
             type="button"
             class="button button-quiet icon-button"
             aria-label={notificationLabel()}
-            title={panel.notificationReport()?.error || notificationLabel()}
+            title={t(panel.notificationReport()?.error) || notificationLabel()}
             aria-pressed={Boolean(panel.notificationReport()?.enabled)}
             disabled={notificationDisabled()}
             onClick={() => panel.changeNotifications()}
@@ -214,8 +225,8 @@ function Panel() {
             class="button button-quiet icon-button"
             classList={{ 'is-active': panel.route().view === 'settings' }}
             data-view="settings"
-            aria-label="Настройки"
-            title="Настройки"
+            aria-label={t("Настройки")}
+            title={t("Настройки")}
             aria-pressed={panel.route().view === 'settings'}
             onClick={() => panel.navigate('settings')}
           >
@@ -224,9 +235,9 @@ function Panel() {
         </div>
       </header>
       <div id="snapshot-error" class="notice notice-error" role="alert" hidden={!error()}>
-        {error()}
+        {t(error())}
         {panel.snapshot()?.scannedAt
-          ? ` Последний снимок: ${formatTime(panel.snapshot()!.scannedAt)}.`
+          ? t(" Последний снимок: {0}.", {"0": formatTime(panel.snapshot()!.scannedAt)})
           : ''}
       </div>
       <div
@@ -237,7 +248,7 @@ function Panel() {
         aria-live="polite"
         hidden={!panel.notice()}
       >
-        {panel.notice()?.text}
+        {t(panel.notice()?.text)}
       </div>
       <main>
         <Dashboard panel={panel} />
@@ -247,7 +258,7 @@ function Panel() {
         <section
           id="software-view"
           class="software-view"
-          aria-label="Версии, обновления и уязвимости"
+          aria-label={t("Версии, обновления и уязвимости")}
           hidden={panel.route().view !== 'software'}
         >
           <Software panel={panel} />
@@ -255,15 +266,15 @@ function Panel() {
         <section
           id="settings-view"
           class="settings-view"
-          aria-label="Настройки проектов"
+          aria-label={t("Настройки проектов")}
           hidden={panel.route().view !== 'settings'}
         >
           <Settings panel={panel} />
         </section>
       </main>
       <footer class="app-footer">
-        <span id="host-label">{location.host} / время MSK</span>
-        <span>Данные остаются на этом Mac</span>
+        <span id="host-label">{location.host} {t(" / время MSK")}</span>
+        <span>{t("Данные остаются на этом Mac")}</span>
       </footer>
       <Show when={panel.confirmation()} keyed>
         {(options) => <Confirmation panel={panel} options={options} />}
@@ -278,10 +289,9 @@ export function App() {
       fallback={(error) => (
         <div class="app-shell">
           <div class="notice notice-error" role="alert">
-            Не удалось отобразить панель: {error.message}.{' '}
+            {t("Не удалось отобразить панель: ")}{error.message}.{' '}
             <button type="button" class="button" onClick={() => location.reload()}>
-              Обновить страницу
-            </button>
+              {t("Обновить страницу")}</button>
           </div>
         </div>
       )}

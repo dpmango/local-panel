@@ -9,6 +9,7 @@ const root = resolve(import.meta.dir, '..');
 await runCommand([process.execPath, join(root, 'scripts', 'build-notifications.ts')], [0], 120_000);
 const app = join(root, 'data', 'Local Panel Menu.app');
 const sources = ['menu-models.swift', 'menu-client.swift', 'menu-status.swift', 'menu-views.swift', 'menu.swift'].map(name => join(root, 'native', name));
+const localeFiles = ['en', 'de', 'es', 'fr', 'ja', 'pt-BR', 'zh-CN'].map(language => join(root, 'locales', `system-${language}.json`));
 const version = (await Bun.file(join(root, 'package.json')).json()).version;
 const icon = join(root, 'data', 'Local Panel.app', 'Contents', 'Resources', 'AppIcon.icns');
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -22,12 +23,14 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleVersion</key><string>${version}</string>
 <key>CFBundleShortVersionString</key><string>${version}</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>ru</string><string>zh-CN</string><string>de</string><string>es</string><string>fr</string><string>ja</string><string>pt-BR</string></array>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>`;
 const hash = createHash('sha256').update(plist).update(await readFile(icon));
-for (const source of sources) hash.update(await readFile(source));
+for (const source of [...sources, ...localeFiles]) hash.update(await readFile(source));
 const digest = hash.digest('hex');
 if (await readFile(join(app, 'Contents', 'Resources', 'source.sha256'), 'utf8').catch(() => '') === digest &&
     await Bun.file(join(app, 'Contents', 'MacOS', 'local-panel-menu')).exists()) {
@@ -42,6 +45,7 @@ try {
   await mkdir(join(staging, 'Contents', 'Resources'), { recursive: true });
   await writeFile(join(staging, 'Contents', 'Info.plist'), plist);
   await copyFile(icon, join(staging, 'Contents', 'Resources', 'AppIcon.icns'));
+  for (const file of localeFiles) await copyFile(file, join(staging, 'Contents', 'Resources', file.split('/').at(-1)!));
   const target = `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macosx13.0`;
   await runCommand(['/usr/bin/xcrun', 'swiftc', '-O', '-parse-as-library', '-target', target,
     ...sources, '-o', join(staging, 'Contents', 'MacOS', 'local-panel-menu')], [0], 120_000);

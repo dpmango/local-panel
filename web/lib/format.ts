@@ -1,3 +1,4 @@
+import { t, localeTag } from "../i18n.ts";
 import type { Project, Service, Snapshot, ProjectFilter } from '../types.ts';
 export type ResourceValue =
   | (Pick<Service, 'status' | 'cpuPercent' | 'memoryBytes' | 'pids'> & { services?: undefined })
@@ -21,14 +22,14 @@ export function isFreshSnapshot(snapshot: Snapshot | null | undefined, now = Dat
 
 export function formatBytes(value: number | null | undefined) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
-  if (value < 1024 ** 2) return `${Math.round(value / 1024)} КБ`;
-  if (value < 1024 ** 3) return `${Math.round(value / 1024 ** 2)} МБ`;
-  return `${(value / 1024 ** 3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ`;
+  if (value < 1024 ** 2) return t("{0} КБ", {"0": Math.round(value / 1024)});
+  if (value < 1024 ** 3) return t("{0} МБ", {"0": Math.round(value / 1024 ** 2)});
+  return t("{0} ГБ", {"0": (value / 1024 ** 3).toLocaleString(localeTag(), { maximumFractionDigits: 1 })});
 }
 
 export function formatCpu(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value)
-    ? `${value.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`
+    ? `${value.toLocaleString(localeTag(), { maximumFractionDigits: 1 })}%`
     : '—';
 }
 
@@ -66,8 +67,8 @@ export function resourceMetrics(value: ResourceValue, snapshot: Snapshot | null 
     cpuColor: resourceColor(cpu, (host?.cpuCount ?? NaN) * 100),
     ramColor: resourceColor(ram, ((host?.memoryBytes ?? NaN) / 1024 ** 3) * 100),
     title: available
-      ? `CPU: ${cpuText} (${formatCpu(value.cpuPercent / (host?.cpuCount ?? NaN))} всех CPU Mac). RAM: ${ramText}, ${formatCpu((value.memoryBytes / (host?.memoryBytes ?? NaN)) * 100)} памяти Mac по RSS. Внешнее кольцо: 100% = 1 ядро; внутреннее: 100% = 1 ГБ. Цвет: зелёный до 1 ядра / 1 ГБ (не более 12,5% Mac), жёлтый при 37,5%, красный при 75% ресурсов Mac. Общие страницы RSS могут учитываться повторно.`
-      : 'Нет текущих данных о нагрузке. Внешнее кольцо — CPU, внутреннее — RAM.',
+      ? t("CPU: {0} ({1} всех CPU Mac). RAM: {2}, {3} памяти Mac по RSS. Внешнее кольцо: 100% = 1 ядро; внутреннее: 100% = 1 ГБ. Цвет: зелёный до 1 ядра / 1 ГБ (не более 12,5% Mac), жёлтый при 37,5%, красный при 75% ресурсов Mac. Общие страницы RSS могут учитываться повторно.", {"0": cpuText, "1": formatCpu(value.cpuPercent / (host?.cpuCount ?? NaN)), "2": ramText, "3": formatCpu((value.memoryBytes / (host?.memoryBytes ?? NaN)) * 100)})
+      : t("Нет текущих данных о нагрузке. Внешнее кольцо — CPU, внутреннее — RAM."),
   };
 }
 
@@ -76,8 +77,8 @@ export function formatTime(value: string | null | undefined) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? ''
-    : date.toLocaleTimeString('ru-RU', {
-        timeZone: 'Europe/Moscow',
+    : date.toLocaleTimeString(localeTag(), {
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
@@ -85,12 +86,12 @@ export function formatTime(value: string | null | undefined) {
 }
 
 export function formatMoment(value: string | null | undefined) {
-  if (!value) return 'нет данных';
+  if (!value) return t("нет данных");
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? 'нет данных'
-    : date.toLocaleString('ru-RU', {
-        timeZone: 'Europe/Moscow',
+    ? t("нет данных")
+    : date.toLocaleString(localeTag(), {
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',

@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
+import { t, tService, locale, localeTag } from "../i18n.ts";
+import { For, Show, createMemo, createSignal, createEffect, on, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { filterProjects, formatMoment, localUrl } from '../lib/format.ts';
 import { Icon, ResourceIndicator, Status } from './ui.tsx';
@@ -49,9 +50,9 @@ const serviceTones = {
   unknown: 'muted',
 };
 const expectedStates = {
-  running: 'Должен работать',
-  stopped: 'Должен быть выключен',
-  manual: 'Ручной режим',
+  get running() { return t("Должен работать"); },
+  get stopped() { return t("Должен быть выключен"); },
+  get manual() { return t("Ручной режим"); },
 };
 const projectPorts = (project: Project | null) =>
   [
@@ -85,23 +86,23 @@ function ProjectSidebar(props: PanelProps) {
         (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity) ||
         Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) ||
         Number(Boolean(a.temporary)) - Number(Boolean(b.temporary)) ||
-        (a.group || '').localeCompare(b.group || '', 'ru') ||
-        a.name.localeCompare(b.name, 'ru')
+        (a.group || '').localeCompare(b.group || '', localeTag()) ||
+        a.name.localeCompare(b.name, localeTag())
     );
   });
   const items = createMemo(() =>
     filterProjects(ordered(), panel.route().projectFilter).filter((project) =>
       `${project.name} ${project.path} ${project.stack.join(' ')} ${project.group || ''}`
-        .toLocaleLowerCase('ru-RU')
-        .includes(query().trim().toLocaleLowerCase('ru-RU'))
+        .toLocaleLowerCase(localeTag())
+        .includes(query().trim().toLocaleLowerCase(localeTag()))
     )
   );
   const group = (project: Project) =>
     project.favorite
-      ? 'Избранное'
+      ? t("Избранное")
       : project.temporary
-        ? 'Временные проекты'
-        : project.group || 'Проекты';
+        ? t("Временные проекты")
+        : project.group || t("Проекты");
   const canReorder = (id: string) =>
     !pending() &&
     panel.sessionReady() &&
@@ -132,7 +133,7 @@ function ProjectSidebar(props: PanelProps) {
     projectOrder.splice(projectOrder.indexOf(targetId) + Number(after), 0, id);
     if (projectOrder.every((projectId, index) => projectId === previous[index])) return;
     setPending(true);
-    panel.notify('Сохраняем порядок проектов…');
+    panel.notify(t("Сохраняем порядок проектов…"));
     try {
       const registry = await panel.api('/api/projects/order', {
         method: 'PUT',
@@ -140,14 +141,14 @@ function ProjectSidebar(props: PanelProps) {
       });
       panel.acceptRegistry(registry);
       await panel.refreshSnapshot();
-      panel.notify('Порядок проектов сохранён.');
+      panel.notify(t("Порядок проектов сохранён."));
     } catch (error) {
       await panel.refreshRegistry();
       await panel.refreshSnapshot();
       panel.notify(
         error instanceof ApiError && error.status === 409
-          ? 'Каталог изменился. Список обновлён; повторите перемещение.'
-          : errorMessage(error, 'Не удалось сохранить порядок проектов.'),
+          ? t("Каталог изменился. Список обновлён; повторите перемещение.")
+          : errorMessage(error, t("Не удалось сохранить порядок проектов.")),
         true
       );
     } finally {
@@ -241,9 +242,9 @@ function ProjectSidebar(props: PanelProps) {
   onCleanup(finishDrag);
 
   return (
-    <aside class="project-sidebar" aria-label="Выбор проекта">
+    <aside class="project-sidebar" aria-label={t("Выбор проекта")}>
       <div class="sidebar-heading">
-        <h1>Проекты</h1>
+        <h1>{t("Проекты")}</h1>
         <span class="sidebar-count" id="sidebar-count">
           {items().length}
         </span>
@@ -251,14 +252,14 @@ function ProjectSidebar(props: PanelProps) {
           id="project-filter"
           class="project-filter"
           role="radiogroup"
-          aria-label="Какие проекты показывать"
+          aria-label={t("Какие проекты показывать")}
         >
-          <label class="project-filter-option" title="Активные">
+          <label class="project-filter-option" title={t("Активные")}>
             <input
               type="radio"
               name="project-filter"
               value="active"
-              aria-label="Активные"
+              aria-label={t("Активные")}
               checked={panel.route().projectFilter === 'active'}
               onChange={() => panel.setRoute({ projectFilter: 'active' })}
             />
@@ -267,12 +268,12 @@ function ProjectSidebar(props: PanelProps) {
               <path d="m8 6 6 4-6 4z" />
             </svg>
           </label>
-          <label class="project-filter-option" title="Все">
+          <label class="project-filter-option" title={t("Все")}>
             <input
               type="radio"
               name="project-filter"
               value="all"
-              aria-label="Все"
+              aria-label={t("Все")}
               checked={panel.route().projectFilter === 'all'}
               onChange={() => panel.setRoute({ projectFilter: 'all' })}
             />
@@ -280,12 +281,12 @@ function ProjectSidebar(props: PanelProps) {
               <path d="M3 3h5v5H3zm9 0h5v5h-5zM3 12h5v5H3zm9 0h5v5h-5z" />
             </svg>
           </label>
-          <label class="project-filter-option project-filter-archive" title="Архив">
+          <label class="project-filter-option project-filter-archive" title={t("Архив")}>
             <input
               type="radio"
               name="project-filter"
               value="archive"
-              aria-label="Архив"
+              aria-label={t("Архив")}
               checked={panel.route().projectFilter === 'archive'}
               onChange={() => panel.setRoute({ projectFilter: 'archive' })}
             />
@@ -299,8 +300,8 @@ function ProjectSidebar(props: PanelProps) {
           id="project-search-toggle"
           type="button"
           class="button button-quiet icon-button"
-          aria-label={searchOpen() ? 'Закрыть поиск проектов' : 'Открыть поиск проектов'}
-          title={searchOpen() ? 'Закрыть поиск проектов' : 'Открыть поиск проектов'}
+          aria-label={searchOpen() ? t("Закрыть поиск проектов") : t("Открыть поиск проектов")}
+          title={searchOpen() ? t("Закрыть поиск проектов") : t("Открыть поиск проектов")}
           aria-expanded={searchOpen()}
           aria-controls="project-search-field"
           onClick={toggleSearch}
@@ -314,8 +315,8 @@ function ProjectSidebar(props: PanelProps) {
           ref={searchInput}
           type="search"
           id="project-search"
-          placeholder="Найти проект"
-          aria-label="Найти проект"
+          placeholder={t("Найти проект")}
+          aria-label={t("Найти проект")}
           autocomplete="off"
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
@@ -344,14 +345,14 @@ function ProjectSidebar(props: PanelProps) {
           fallback={
             <p class="sidebar-empty">
               {!panel.snapshot()
-                ? 'Собираем список процессов…'
+                ? t("Собираем список процессов…")
                 : query()
-                  ? 'Проектов по этому запросу нет.'
+                  ? t("Проектов по этому запросу нет.")
                   : panel.route().projectFilter === 'active'
-                    ? 'Активных проектов нет. Выберите «Все», чтобы увидеть остановленные.'
+                    ? t("Активных проектов нет. Выберите «Все», чтобы увидеть остановленные.")
                     : panel.route().projectFilter === 'archive'
-                      ? 'В архиве пока нет проектов.'
-                      : 'Нет видимых проектов. Архив доступен в фильтре «Архив», скрытые — в настройках.'}
+                      ? t("В архиве пока нет проектов.")
+                      : t("Нет видимых проектов. Архив доступен в фильтре «Архив», скрытые — в настройках.")}
             </p>
           }
         >
@@ -361,7 +362,7 @@ function ProjectSidebar(props: PanelProps) {
                 when={
                   !panel.snapshot()?.projectOrder?.length &&
                   (index() === 0
-                    ? group(project) !== 'Проекты'
+                    ? group(project) !== t("Проекты")
                     : group(project) !== group(items()[index() - 1]))
                 }
               >
@@ -380,8 +381,8 @@ function ProjectSidebar(props: PanelProps) {
                 data-focus-key={`project:${project.id}`}
                 data-reorder-enabled={canReorder(project.id)}
                 aria-pressed={project.id === panel.route().projectId}
-                aria-label={`${project.name}: ${(projectStates[project.status] || projectStates.unknown)[0]}${project.archived ? ', в архиве' : ''}`}
-                title="Перетащите для изменения порядка. С клавиатуры: Alt + ↑ / ↓."
+                aria-label={`${project.name}: ${t((projectStates[project.status] || projectStates.unknown)[0])}${project.archived ? t(", в архиве") : ''}`}
+                title={t("Перетащите для изменения порядка. С клавиатуры: Alt + ↑ / ↓.")}
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                 onClick={(event) => {
                   if (suppressClick) {
@@ -408,12 +409,12 @@ function ProjectSidebar(props: PanelProps) {
                   <span class="project-description">
                     <span
                       class="project-runtime"
-                      title={project.stack.join(' / ') || 'Локальный процесс'}
+                      title={project.stack.join(' / ') || t("Локальный процесс")}
                     >
-                      {project.stack.join(' / ') || 'Локальный процесс'}
+                      {project.stack.join(' / ') || t("Локальный процесс")}
                     </span>
                     <Show when={project.archived}>
-                      <span class="project-archive-label">В архиве</span>
+                      <span class="project-archive-label">{t("В архиве")}</span>
                     </Show>
                     <div class="project-ports">
                       <For
@@ -421,8 +422,8 @@ function ProjectSidebar(props: PanelProps) {
                         fallback={
                           <span class="project-port">
                             {project.services.some((service) => service.pids.length)
-                              ? 'Фоновый процесс'
-                              : 'Нет открытых портов'}
+                              ? t("Фоновый процесс")
+                              : t("Нет открытых портов")}
                           </span>
                         }
                       >
@@ -441,7 +442,7 @@ function ProjectSidebar(props: PanelProps) {
                 </span>
                 <Show when={project.issues?.length}>
                   <div class="project-issue-count tone-warning">
-                    Требует внимания: {project.issues?.length}
+                    {t("Требует внимания: ")}{project.issues?.length}
                   </div>
                 </Show>
               </button>
@@ -451,8 +452,7 @@ function ProjectSidebar(props: PanelProps) {
       </div>
       <div class="sidebar-footer">
         <span class="read-only-mark" aria-hidden="true" />
-        Локальные службы этого Mac
-      </div>
+        {t("Локальные службы этого Mac")}</div>
     </aside>
   );
 }
@@ -462,12 +462,12 @@ function ServiceRow(props: ServiceRowProps) {
   const component = props.service;
   const activityLabel = () =>
     component().activity?.state === 'ok'
-      ? 'Активность подтверждена'
+      ? t("Активность подтверждена")
       : component().activity?.state === 'stale'
-        ? 'Активность просрочена'
+        ? t("Активность просрочена")
         : component().activity?.state === 'not-configured'
-          ? 'Активность не настроена'
-          : 'Активность: нет данных';
+          ? t("Активность не настроена")
+          : t("Активность: нет данных");
   const http = () => {
     const service = component(),
       probe = service.probe;
@@ -475,17 +475,17 @@ function ServiceRow(props: ServiceRowProps) {
     const configuredProbe = project?.services.find((config) => `${project.id}:${config.id}` === service.id)?.probe;
     return probe
       ? probe.code
-        ? `HTTP ${probe.code}${probe.latencyMs != null ? ` / ${Math.round(probe.latencyMs)} мс` : ''}`
-        : 'HTTP не ответил'
+        ? `HTTP ${probe.code}${probe.latencyMs != null ? t(" / {0} мс", {"0": Math.round(probe.latencyMs)}) : ''}`
+        : t("HTTP не ответил")
       : configuredProbe
         ? service.status === 'stopped'
-          ? 'HTTP не проверяется: процесс остановлен'
+          ? t("HTTP не проверяется: процесс остановлен")
           : service.status === 'unknown'
-            ? 'HTTP: нет данных'
-            : 'HTTP ещё не проверялся'
+            ? t("HTTP: нет данных")
+            : t("HTTP ещё не проверялся")
         : service.endpoints.length
-          ? 'Порт открыт / HTTP не проверялся'
-          : 'HTTP-проверка не настроена';
+          ? t("Порт открыт / HTTP не проверялся")
+          : t("HTTP-проверка не настроена");
   };
   return (
     <article
@@ -502,18 +502,18 @@ function ServiceRow(props: ServiceRowProps) {
           data-service-id={component().id}
           data-focus-key={`service:${component().id}`}
           aria-pressed={component().id === panel.route().serviceId}
-          aria-label={`Показать логи: ${component().name}`}
+          aria-label={t("Показать логи: {0}", {"0": tService(component())})}
           onClick={() =>
             panel.setRoute({ serviceId: component().id, sourceId: component().logs[0]?.id || '' })
           }
         >
-          {component().name}
+          {tService(component())}
           <Show when={component().logs.length}>
             <Icon name="logs" />
           </Show>
         </button>
         <div class="service-runtime">
-          {component().runtime || component().kind || 'Процесс'}
+          {component().runtime || component().kind || t("Процесс")}
           {component().pids.length ? ` / PID ${component().pids.join(', ')}` : ''}
         </div>
         <div class="service-expected">{expectedStates[component().expected || 'running']}</div>
@@ -523,10 +523,10 @@ function ServiceRow(props: ServiceRowProps) {
           class={`service-fact tone-${component().status === 'unknown' ? 'muted' : component().pids.length ? 'good' : 'muted'}`}
         >
           {component().status === 'unknown'
-            ? 'Процесс: нет данных'
+            ? t("Процесс: нет данных")
             : component().pids.length
-              ? 'Процесс найден'
-              : 'Процесс не найден'}
+              ? t("Процесс найден")
+              : t("Процесс не найден")}
         </div>
         <div
           class={`service-fact tone-${component().probe ? serviceTones[component().status] || 'muted' : 'muted'}`}
@@ -540,8 +540,8 @@ function ServiceRow(props: ServiceRowProps) {
               .join('  ')}
           </div>
         </Show>
-        <Show when={component().probe?.error}>
-          <div class="service-note">{component().probe?.error}</div>
+        <Show when={t(component().probe?.error)}>
+          <div class="service-note">{t(component().probe?.error)}</div>
         </Show>
       </div>
       <div class="service-activity">
@@ -551,21 +551,21 @@ function ServiceRow(props: ServiceRowProps) {
           {activityLabel()}
         </div>
         <Show when={component().activity?.state !== 'not-configured'}>
-          <Show when={component().activity?.detail}>
-            <div class="service-note">{component().activity?.detail}</div>
+          <Show when={t(component().activity?.detail)}>
+            <div class="service-note">{t(component().activity?.detail)}</div>
           </Show>
           <div class="service-note">
             Heartbeat: {formatMoment(component().activity?.heartbeatAt)}
           </div>
           <div class="service-note">
-            Последний успех: {formatMoment(component().activity?.lastSuccessAt)}
+            {t("Последний успех: ")}{formatMoment(component().activity?.lastSuccessAt)}
           </div>
         </Show>
       </div>
       <div class="service-numbers">
         <ResourceIndicator value={component()} snapshot={panel.snapshot()} now={panel.now()} />
         <Show when={component().uptime}>
-          <div class="service-note">Работает {component().uptime}</div>
+          <div class="service-note">{t("Работает ")}{component().uptime}</div>
         </Show>
       </div>
       <div class="service-controls">
@@ -573,7 +573,7 @@ function ServiceRow(props: ServiceRowProps) {
           when={component().control?.available}
           fallback={
             <span class="service-note">
-              {component().control?.reason || 'Управление не подключено'}
+              {t(component().control?.reason || "Управление не подключено")}
             </span>
           }
         >
@@ -591,16 +591,16 @@ function ServiceRow(props: ServiceRowProps) {
                   (action === 'start' ? component().pids.length > 0 : !component().pids.length)
                 }
                 title={
-                  !panel.sessionReady() ? panel.sessionError() || 'Загружаем сессию управления' : ''
+                  !panel.sessionReady() ? t(panel.sessionError() || "Загружаем сессию управления") : ''
                 }
                 onClick={() => props.onControl(component().id, action)}
               >
-                {label}
+                {t(label)}
               </button>
             )}
           </For>
           <Show when={props.pending()?.serviceId === component().id}>
-            <span class="service-note">Операция выполняется…</span>
+            <span class="service-note">{t("Операция выполняется…")}</span>
           </Show>
         </Show>
       </div>
@@ -618,7 +618,7 @@ function ServiceRow(props: ServiceRowProps) {
           <For each={component().issues}>
             {(issue) => (
               <li class={`tone-${issue.level === 'error' ? 'error' : 'warning'}`}>
-                {issue.message}
+                {t(issue.message)}
               </li>
             )}
           </For>
@@ -635,6 +635,7 @@ export function Projects(props: PanelProps) {
   const [pending, setPending] = createSignal<PendingControl | null>(null);
   const [controlResult, setControlResult] = createSignal('');
   const [controlError, setControlError] = createSignal(false);
+  createEffect(on(locale, () => setControlResult(''), { defer: true }));
   const mainServices = createMemo(() =>
     (project()?.services || []).filter((service) => !backgroundService(service))
   );
@@ -655,17 +656,17 @@ export function Projects(props: PanelProps) {
     if (!panel.sessionReady()) {
       panel.notify(
         panel.sessionError() ||
-          'Сессия ещё не готова. Обновите страницу перед управлением службами.',
+          t("Сессия ещё не готова. Обновите страницу перед управлением службами."),
         true
       );
       return;
     }
-    const verbs = { start: 'Запустить', stop: 'Остановить', restart: 'Перезапустить' };
+    const verbs = { get start() { return t("Запустить"); }, get stop() { return t("Остановить"); }, get restart() { return t("Перезапустить"); } };
     const expectedLabel = component.control.label;
     if (
       !(await panel.confirm({
         title: `${verbs[action]} «${item.name} / ${component.name}»?`,
-        description: `Служба: ${expectedLabel || component.id}.\nЭто изменит состояние локального процесса.`,
+        description: t("Служба: {0}.\nЭто изменит состояние локального процесса.", {"0": expectedLabel || component.id}),
         danger: action === 'stop',
       }))
     )
@@ -674,20 +675,20 @@ export function Projects(props: PanelProps) {
     const operationId = crypto.randomUUID();
     setPending({ serviceId, operationId });
     setControlError(false);
-    setControlResult(`${verbs[action]}: операция выполняется…`);
+    setControlResult(t("{0}: операция выполняется…", {"0": verbs[action]}));
     try {
       const result = await panel.api('/api/control', {
         method: 'POST',
         body: { projectId: item.id, serviceId, action, operationId, expectedLabel },
       });
       setControlResult(
-        `${item.name} / ${component.name}: ${result.message || 'Операция завершена. Обновляем состояние.'}`
+        `${item.name} / ${component.name}: ${t(result.message || "Операция завершена. Обновляем состояние.")}`
       );
       await panel.refreshSnapshot();
     } catch (error) {
       setControlError(true);
       setControlResult(
-        `${item.name} / ${component.name}: ${error instanceof ApiError && error.unknown ? 'результат операции неизвестен: подтверждение не получено. Проверьте состояние компонента и события в истории. Автоматического повтора не будет.' : errorMessage(error)}`
+        `${item.name} / ${component.name}: ${error instanceof ApiError && error.unknown ? t("результат операции неизвестен: подтверждение не получено. Проверьте состояние компонента и события в истории. Автоматического повтора не будет.") : errorMessage(error)}`
       );
       if (error instanceof ApiError && error.unknown) void panel.refreshSnapshot();
     } finally {
@@ -699,12 +700,12 @@ export function Projects(props: PanelProps) {
     <section
       id="projects-view"
       class="projects-layout"
-      aria-label="Локальные проекты"
+      aria-label={t("Локальные проекты")}
       hidden={panel.route().view !== 'projects'}
     >
       <ProjectSidebar panel={panel} />
       <div class="project-workspace">
-        <section id="project-overview" class="project-overview" aria-label="Выбранный проект">
+        <section id="project-overview" class="project-overview" aria-label={t("Выбранный проект")}>
           <Show
             when={project()}
             fallback={
@@ -712,11 +713,10 @@ export function Projects(props: PanelProps) {
                 <span class="initial-symbol" aria-hidden="true">
                   ⌁
                 </span>
-                <h2>Проект не выбран</h2>
-                <p>Выберите проект слева, посмотрите порты или добавьте настройку проекта.</p>
+                <h2>{t("Проект не выбран")}</h2>
+                <p>{t("Выберите проект слева, посмотрите порты или добавьте настройку проекта.")}</p>
                 <button class="button button-link" type="button" onClick={() => panel.openEditor()}>
-                  Добавить проект
-                </button>
+                  {t("Добавить проект")}</button>
               </div>
             }
           >
@@ -729,8 +729,8 @@ export function Projects(props: PanelProps) {
                       class="button button-quiet icon-button"
                       type="button"
                       data-focus-key="edit-project"
-                      aria-label={`Настроить ${selected().name}`}
-                      title="Настроить проект"
+                      aria-label={t("Настроить {0}", {"0": selected().name})}
+                      title={t("Настроить проект")}
                       onClick={() => panel.openEditor(selected().id)}
                     >
                       <Icon name="settings" />
@@ -742,10 +742,9 @@ export function Projects(props: PanelProps) {
                         target="_blank"
                         rel="noopener noreferrer"
                         data-focus-key="open-project"
-                        aria-label={`Открыть ${selected().name}`}
+                        aria-label={t("Открыть {0}", {"0": selected().name})}
                       >
-                        Открыть проект
-                        <Icon name="external" />
+                        {t("Открыть проект")}<Icon name="external" />
                       </a>
                     </Show>
                   </div>
@@ -757,10 +756,10 @@ export function Projects(props: PanelProps) {
                     {(stack) => <span class="stack-label">{stack}</span>}
                   </For>
                   <Show when={selected().source === 'discovered'}>
-                    <span class="discovered-label">Обнаружен автоматически</span>
+                    <span class="discovered-label">{t("Обнаружен автоматически")}</span>
                   </Show>
                   <Show when={selected().archived}>
-                    <span class="discovered-label">В архиве</span>
+                    <span class="discovered-label">{t("В архиве")}</span>
                   </Show>
                   <Show when={selected().group}>
                     <span class="discovered-label">{selected().group}</span>
@@ -768,7 +767,7 @@ export function Projects(props: PanelProps) {
                 </div>
                 <div class="project-totals">
                   <span>
-                    Портов: <strong>{projectPorts(selected()).length}</strong>
+                    {t("Портов: ")}<strong>{projectPorts(selected()).length}</strong>
                   </span>
                 </div>
                 <Show when={selected().issues?.length}>
@@ -776,7 +775,7 @@ export function Projects(props: PanelProps) {
                     <For each={selected().issues}>
                       {(issue) => (
                         <li class={`tone-${issue.level === 'error' ? 'error' : 'warning'}`}>
-                          {issue.message}
+                          {t(issue.message)}
                         </li>
                       )}
                     </For>
@@ -793,21 +792,21 @@ export function Projects(props: PanelProps) {
               <section
                 id="project-software"
                 class="project-software"
-                aria-label="Версии среды проекта"
+                aria-label={t("Версии среды проекта")}
               >
                 <ProjectSoftware panel={panel} projectId={() => selected().id} />
               </section>
               <section
                 id="services-section"
                 class="services-section"
-                aria-label="Компоненты проекта"
+                aria-label={t("Компоненты проекта")}
               >
                 <div class="section-heading">
-                  <h2>Компоненты</h2>
+                  <h2>{t("Компоненты")}</h2>
                   <span id="services-count" class="section-context">
                     {backgroundServices().length
-                      ? `${mainServices().length} основных · ${backgroundServices().length} обнаруженных`
-                      : `${selected().services.length} в проекте`}
+                      ? t("{0} основных · {1} обнаруженных", {"0": mainServices().length, "1": backgroundServices().length})
+                      : t("{0} в проекте", {"0": selected().services.length})}
                   </span>
                 </div>
                 <div id="service-list" class="service-list">
@@ -841,16 +840,14 @@ export function Projects(props: PanelProps) {
                         class="background-summary"
                         data-focus-key={`background:${selected().id}`}
                       >
-                        <span>Автоматически обнаруженные процессы</span>
+                        <span>{t("Автоматически обнаруженные процессы")}</span>
                         <span class="section-context">
-                          Всего: {backgroundServices().length} · активных:{' '}
+                          {t("Всего: ")}{backgroundServices().length} {t(" · активных:")}{' '}
                           {backgroundServices().filter((service) => service.pids.length).length}
                         </span>
                       </summary>
                       <p class="background-description">
-                        Найдены автоматически: вспомогательные команды, проверки и другие процессы
-                        проекта. Записи сохраняются после завершения; активные показаны первыми.
-                      </p>
+                        {t("Найдены автоматически: вспомогательные команды, проверки и другие процессы проекта. Записи сохраняются после завершения; активные показаны первыми.")}</p>
                       <div class="service-list background-service-list">
                         <For each={backgroundServices()}>
                           {(service) => (
@@ -875,7 +872,7 @@ export function Projects(props: PanelProps) {
                   aria-live="polite"
                   hidden={!controlResult()}
                 >
-                  {controlResult()}
+                  {t(controlResult())}
                 </div>
               </section>
             </>

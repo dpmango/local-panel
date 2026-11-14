@@ -1,56 +1,57 @@
+import { t, localeTag } from "../i18n.ts";
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { Accessor, JSX } from 'solid-js';
 import type { PanelProps, Service, WorkerTask, WorkerTasks as WorkerMetrics } from '../types.ts';
 import { formatMoment, isFreshSnapshot } from '../lib/format.ts';
 
 const jobNames: Record<string, string> = {
-  'source.collect': 'Сбор сообщений и комментариев',
-  'source.survey': 'Обзор источника',
-  'source.resolve': 'Подготовка источника',
-  'source.discover': 'Поиск источников',
-  'source.preview': 'Предпросмотр источника',
-  'intent.classify': 'Анализ сообщения',
-  'intent.classify_batch': 'Анализ сообщений',
-  'inbox.receive': 'Получение входящих сообщений',
-  'inbox.dialogs.sync': 'Синхронизация списка диалогов',
-  'inbox.history.sync': 'Синхронизация истории диалога',
-  'account.check': 'Проверка аккаунта',
-  'account.updates.connect': 'Подключение обновлений аккаунта',
+  get 'source.collect'() { return t("Сбор сообщений и комментариев"); },
+  get 'source.survey'() { return t("Обзор источника"); },
+  get 'source.resolve'() { return t("Подготовка источника"); },
+  get 'source.discover'() { return t("Поиск источников"); },
+  get 'source.preview'() { return t("Предпросмотр источника"); },
+  get 'intent.classify'() { return t("Анализ сообщения"); },
+  get 'intent.classify_batch'() { return t("Анализ сообщений"); },
+  get 'inbox.receive'() { return t("Получение входящих сообщений"); },
+  get 'inbox.dialogs.sync'() { return t("Синхронизация списка диалогов"); },
+  get 'inbox.history.sync'() { return t("Синхронизация истории диалога"); },
+  get 'account.check'() { return t("Проверка аккаунта"); },
+  get 'account.updates.connect'() { return t("Подключение обновлений аккаунта"); },
 };
 const reasons: Record<string, string> = {
-  scheduled: 'Запланировано на более позднее время',
-  app_paused: 'Пауза приложения',
-  account_busy: 'Аккаунт занят другой задачей',
-  source_pause: 'Межисточниковая пауза',
-  work_window: 'Ожидание рабочего окна',
-  retry_backoff: 'Пауза перед повторной попыткой',
-  telegram_limit: 'Ограничение Telegram',
-  recovery_wait: 'Ожидание восстановления соединения',
-  onboarding_priority: 'Приоритет подготовки аккаунта',
-  model_capacity: 'Ожидание свободного слота модели',
-  comment_page: 'Пауза между страницами комментариев',
-  network_retry: 'Пауза перед повторным сетевым запросом',
-  planned_wait: 'Плановое ожидание',
+  get scheduled() { return t("Запланировано на более позднее время"); },
+  get app_paused() { return t("Пауза приложения"); },
+  get account_busy() { return t("Аккаунт занят другой задачей"); },
+  get source_pause() { return t("Межисточниковая пауза"); },
+  get work_window() { return t("Ожидание рабочего окна"); },
+  get retry_backoff() { return t("Пауза перед повторной попыткой"); },
+  get telegram_limit() { return t("Ограничение Telegram"); },
+  get recovery_wait() { return t("Ожидание восстановления соединения"); },
+  get onboarding_priority() { return t("Приоритет подготовки аккаунта"); },
+  get model_capacity() { return t("Ожидание свободного слота модели"); },
+  get comment_page() { return t("Пауза между страницами комментариев"); },
+  get network_retry() { return t("Пауза перед повторным сетевым запросом"); },
+  get planned_wait() { return t("Плановое ожидание"); },
 };
 const reasonHints: Record<string, string> = {
-  scheduled: 'Время запуска ещё не наступило',
-  app_paused: 'Работа приостановлена в Outreach',
-  account_busy: 'Продолжит, когда освободится аккаунт',
-  source_pause: 'Интервал между обращениями к источникам',
-  work_window: 'Запуск разрешён в рабочие часы аккаунта',
-  retry_backoff: 'Выдерживает интервал после неудачной попытки',
-  telegram_limit: 'Ждёт окончания ограничения Telegram',
-  recovery_wait: 'Ждёт восстановления связи',
-  onboarding_priority: 'Сначала завершится подготовка аккаунта',
-  model_capacity: 'Все доступные слоты модели заняты',
-  comment_page: 'Выдерживает интервал между страницами',
-  network_retry: 'Повторит запрос после сетевой ошибки',
-  planned_wait: 'Продолжит после предусмотренной паузы',
+  get scheduled() { return t("Время запуска ещё не наступило"); },
+  get app_paused() { return t("Работа приостановлена в Outreach"); },
+  get account_busy() { return t("Продолжит, когда освободится аккаунт"); },
+  get source_pause() { return t("Интервал между обращениями к источникам"); },
+  get work_window() { return t("Запуск разрешён в рабочие часы аккаунта"); },
+  get retry_backoff() { return t("Выдерживает интервал после неудачной попытки"); },
+  get telegram_limit() { return t("Ждёт окончания ограничения Telegram"); },
+  get recovery_wait() { return t("Ждёт восстановления связи"); },
+  get onboarding_priority() { return t("Сначала завершится подготовка аккаунта"); },
+  get model_capacity() { return t("Все доступные слоты модели заняты"); },
+  get comment_page() { return t("Выдерживает интервал между страницами"); },
+  get network_retry() { return t("Повторит запрос после сетевой ошибки"); },
+  get planned_wait() { return t("Продолжит после предусмотренной паузы"); },
 };
 const progressNames = {
-  started: 'Пока подтверждено только начало попытки',
-  rpc_complete: 'Получен ответ Telegram',
-  finished: 'Завершена попытка задания',
+  get started() { return t("Пока подтверждено только начало попытки"); },
+  get rpc_complete() { return t("Получен ответ Telegram"); },
+  get finished() { return t("Завершена попытка задания"); },
 };
 const definitions = [
   [
@@ -94,21 +95,21 @@ function duration(seconds: number | null | undefined) {
     minutes = Math.floor(value / 60) % 60,
     remainder = value % 60;
   return hours
-    ? `${hours} ч ${String(minutes).padStart(2, '0')} мин ${String(remainder).padStart(2, '0')} с`
+    ? t("{0} ч {1} мин {2} с", {"0": hours, "1": String(minutes).padStart(2, '0'), "2": String(remainder).padStart(2, '0')})
     : minutes
-      ? `${minutes} мин ${String(remainder).padStart(2, '0')} с`
-      : `${remainder} с`;
+      ? t("{0} мин {1} с", {"0": minutes, "1": String(remainder).padStart(2, '0')})
+      : t("{0} с", {"0": remainder});
 }
 const age = (seconds: number | null | undefined) =>
   typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0
-    ? `${duration(seconds)} назад`
-    : 'нет данных';
+    ? t("{0} назад", {"0": duration(seconds)})
+    : t("нет данных");
 const count = (value: number | null | undefined) =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
-    ? value.toLocaleString('ru-RU')
+    ? value.toLocaleString(localeTag())
     : '—';
 const reason = (code: string) =>
-  Object.hasOwn(reasons, code) ? reasons[code] : `Ожидание: ${code}`;
+  Object.hasOwn(reasons, code) ? reasons[code] : t("Ожидание: {0}", {"0": code});
 const jobLabel = (kind: string) => (Object.hasOwn(jobNames, kind) ? jobNames[kind] : kind);
 const elapsed = (
   now: number,
@@ -122,7 +123,7 @@ function TaskIdentity(props: { job: Pick<WorkerTask, 'id' | 'kind'> }) {
       <span class="worker-task-kind" title={props.job.kind}>
         {jobLabel(props.job.kind)}
       </span>
-      <code class="worker-task-id" title={props.job.id} aria-label={`ID задания ${props.job.id}`}>
+      <code class="worker-task-id" title={props.job.id} aria-label={t("ID задания {0}", {"0": props.job.id})}>
         ID {props.job.id.slice(0, 8)}
       </code>
     </>
@@ -149,13 +150,13 @@ function TaskRow(props: PanelProps & { job: WorkerTask; longest?: boolean }) {
       <div class="worker-task-heading">
         <div class="worker-task-identity">
           <TaskIdentity job={props.job} />
-          <span class="worker-task-attempt">Попытка {props.job.attempt}</span>
+          <span class="worker-task-attempt">{t("Попытка ")}{props.job.attempt}</span>
           <Show when={props.longest}>
-            <span class="worker-task-longest-label">Самая долгая</span>
+            <span class="worker-task-longest-label">{t("Самая долгая")}</span>
           </Show>
         </div>
         <span class="worker-task-duration">
-          В работе{' '}
+          {t("В работе")}{' '}
           {duration(elapsed(props.panel.now(), props.job.startedAt, props.job.durationSeconds))}
         </span>
       </div>
@@ -163,29 +164,29 @@ function TaskRow(props: PanelProps & { job: WorkerTask; longest?: boolean }) {
         class="worker-task-progress"
         title={
           props.job.lastProgressAt
-            ? `Последний шаг: ${formatMoment(props.job.lastProgressAt)}`
+            ? t("Последний шаг: {0}", {"0": formatMoment(props.job.lastProgressAt)})
             : undefined
         }
       >
         <span>
-          Последний прогресс:{' '}
+          {t("Последний прогресс:")}{' '}
           {age(elapsed(props.panel.now(), props.job.lastProgressAt, props.job.progressAgeSeconds))}
         </span>
         <span class="worker-task-progress-kind">
           {props.job.progressKind
             ? progressNames[props.job.progressKind] || props.job.progressKind
-            : 'Подтверждённый шаг пока не опубликован'}
+            : t("Подтверждённый шаг пока не опубликован")}
         </span>
       </div>
       <Show when={props.job.pause}>
         {(pause) => (
           <div class="worker-task-pause">
-            <span class="worker-task-pause-label">Плановая пауза: {reason(pause().reason)}</span>
+            <span class="worker-task-pause-label">{t("Плановая пауза: ")}{reason(pause().reason)}</span>
             <span class="worker-task-pause-time">
-              До {formatMoment(pause().until)}
+              {t("До ")}{formatMoment(pause().until)}
               {new Date(pause().until).getTime() > props.panel.now()
-                ? `, осталось ${duration((new Date(pause().until).getTime() - props.panel.now()) / 1000)}`
-                : ' — срок уже наступил'}
+                ? t(", осталось {0}", {"0": duration((new Date(pause().until).getTime() - props.panel.now()) / 1000)})
+                : t(" — срок уже наступил")}
             </span>
           </div>
         )}
@@ -202,21 +203,17 @@ function Guide() {
       open={expanded()}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
-      <summary data-focus-key="worker-tasks:guide">Как читать показатели</summary>
+      <summary data-focus-key="worker-tasks:guide">{t("Как читать показатели")}</summary>
       <div class="worker-task-guide-body">
         <p class="worker-task-guide-lead">
-          Сначала проверьте свежесть снимков, затем очередь и прогресс активных попыток.
-        </p>
+          {t("Сначала проверьте свежесть снимков, затем очередь и прогресс активных попыток.")}</p>
         <dl class="worker-task-definitions">
           <For each={definitions}>
-            {(definition) => <Fact label={definition[0]} value={definition[1]} />}
+            {(definition) => <Fact label={t(definition[0])} value={t(definition[1])} />}
           </For>
         </dl>
         <p class="worker-task-guide-tip">
-          Нет активных и готовых задач, но есть ожидающие — смотрите причины и сроки. Готовая
-          очередь растёт или прогресс долго не меняется без объясняющей паузы — откройте логи Worker
-          выше и проверьте ошибки.
-        </p>
+          {t("Нет активных и готовых задач, но есть ожидающие — смотрите причины и сроки. Готовая очередь растёт или прогресс долго не меняется без объясняющей паузы — откройте логи Worker выше и проверьте ошибки.")}</p>
       </div>
     </details>
   );
@@ -231,42 +228,40 @@ function Queue(props: PanelProps & { queue: WorkerMetrics['queue'] | undefined }
         fallback={
           <p class="worker-task-queue-state">
             {props.queue
-              ? `Снимок очереди устарел: ${formatMoment(props.queue.sampledAt)} (${age(elapsed(props.panel.now(), props.queue.sampledAt, props.queue.sampleAgeSeconds))}). Текущие значения неизвестны.`
-              : 'Свежий снимок очереди ещё не получен.'}
+              ? t("Снимок очереди устарел: {0} ({1}). Текущие значения неизвестны.", {"0": formatMoment(props.queue.sampledAt), "1": age(elapsed(props.panel.now(), props.queue.sampledAt, props.queue.sampleAgeSeconds))})
+              : t("Свежий снимок очереди ещё не получен.")}
           </p>
         }
       >
         <Show when={props.queue?.oldestReady}>
           {(oldest) => (
             <>
-              <h4 class="worker-task-subheading">Дольше всех в готовой очереди</h4>
+              <h4 class="worker-task-subheading">{t("Дольше всех в готовой очереди")}</h4>
               <div class="worker-task-oldest">
                 <TaskIdentity job={oldest()} />
                 <span class="worker-task-wait">≈ {duration(oldest().waitSeconds)}</span>
               </div>
               <p class="worker-task-help">
-                Готова с {formatMoment(oldest().readySince)}. Ожидание на момент снимка, оценка с
-                шагом 20 с.
-              </p>
+                {t("Готова с ")}{formatMoment(oldest().readySince)}{t(". Ожидание на момент снимка, оценка с шагом 20 с.")}</p>
             </>
           )}
         </Show>
         <div class="worker-task-planned">
-          <h4 class="worker-task-subheading">Почему задачи ждут</h4>
+          <h4 class="worker-task-subheading">{t("Почему задачи ждут")}</h4>
           <Show
             when={props.queue?.planned.length}
             fallback={
               <p class="worker-task-empty">
                 {props.queue?.plannedCount === 0
-                  ? 'Ожидающих задач с плановой паузой нет.'
-                  : 'Причины ожидания пока не опубликованы.'}
+                  ? t("Ожидающих задач с плановой паузой нет.")
+                  : t("Причины ожидания пока не опубликованы.")}
               </p>
             }
           >
             <div class="worker-task-planned-columns" aria-hidden="true">
-              <span>Причина</span>
-              <span>Задач</span>
-              <span>Ближайший срок</span>
+              <span>{t("Причина")}</span>
+              <span>{t("Задач")}</span>
+              <span>{t("Ближайший срок")}</span>
             </div>
             <ul class="worker-task-planned-list">
               <For each={props.queue?.planned}>
@@ -278,11 +273,11 @@ function Queue(props: PanelProps & { queue: WorkerMetrics['queue'] | undefined }
                         <span class="worker-task-reason-hint">{reasonHints[item.reason]}</span>
                       </Show>
                     </div>
-                    <span class="worker-task-count" aria-label={`Задач: ${count(item.count)}`}>
+                    <span class="worker-task-count" aria-label={t("Задач: {0}", {"0": count(item.count)})}>
                       {count(item.count)}
                     </span>
                     <span class="worker-task-until">
-                      {item.until ? `До ${formatMoment(item.until)}` : 'Срок не определён'}
+                      {item.until ? t("До {0}", {"0": formatMoment(item.until)}) : t("Срок не определён")}
                     </span>
                   </li>
                 )}
@@ -312,14 +307,14 @@ export function WorkerTasks(
   const queueAvailable = () => metrics()?.queue?.state === 'available';
   const status = () =>
     activeCount()
-      ? 'Выполняет задачи'
+      ? t("Выполняет задачи")
       : !queueAvailable()
-        ? 'Очередь неизвестна'
+        ? t("Очередь неизвестна")
         : (metrics()?.queue?.readyCount ?? 0) > 0
-          ? 'Есть готовые задачи'
+          ? t("Есть готовые задачи")
           : (metrics()?.queue?.plannedCount ?? 0) > 0
-            ? 'Задачи ждут условий'
-            : 'Нет задач';
+            ? t("Задачи ждут условий")
+            : t("Нет задач");
   const tone = () =>
     activeCount()
       ? 'active'
@@ -327,9 +322,9 @@ export function WorkerTasks(
         ? 'waiting'
         : 'idle';
   return (
-    <section class="worker-tasks" aria-label="Задачи воркера Outreach">
+    <section class="worker-tasks" aria-label={t("Задачи воркера Outreach")}>
       <div class="worker-tasks-heading">
-        <h3>Задачи воркера</h3>
+        <h3>{t("Задачи воркера")}</h3>
         <span class="worker-tasks-caption">Outreach</span>
       </div>
       {props.children}
@@ -339,57 +334,57 @@ export function WorkerTasks(
           <>
             <p class="worker-tasks-state">
               {metrics()?.state === 'stale' || metrics()?.state === 'available'
-                ? 'Метрики задач устарели'
+                ? t("Метрики задач устарели")
                 : metrics()?.state === 'unavailable'
-                  ? 'Метрики задач недоступны'
-                  : 'Метрики задач ещё не опубликованы'}
+                  ? t("Метрики задач недоступны")
+                  : t("Метрики задач ещё не опубликованы")}
             </p>
             <Show when={metrics()?.sampledAt}>
               <p class="worker-task-sample">
-                Снимок задач: {formatMoment(metrics()?.sampledAt)} (
+                {t("Снимок задач: ")}{formatMoment(metrics()?.sampledAt)} (
                 {age(elapsed(props.panel.now(), metrics()?.sampledAt, metrics()?.sampleAgeSeconds))}
                 )
               </p>
             </Show>
-            <Show when={metrics()?.error}>
-              <p class="worker-task-help">{metrics()?.error}</p>
+            <Show when={t(metrics()?.error)}>
+              <p class="worker-task-help">{t(metrics()?.error)}</p>
             </Show>
           </>
         }
       >
-        <Show when={metrics()?.error}>
-          <p class="worker-task-info">{metrics()?.error}</p>
+        <Show when={t(metrics()?.error)}>
+          <p class="worker-task-info">{t(metrics()?.error)}</p>
         </Show>
         <div class="worker-task-status">
           <span class={`worker-task-status-label worker-task-status-${tone()}`}>{status()}</span>
           <p class="worker-task-status-detail">
             {activeCount()
-              ? 'Ниже — текущие попытки и их последний подтверждённый шаг.'
+              ? t("Ниже — текущие попытки и их последний подтверждённый шаг.")
               : !queueAvailable()
-                ? 'Состояние очереди станет понятно после свежего снимка.'
+                ? t("Состояние очереди станет понятно после свежего снимка.")
                 : (metrics()?.queue?.readyCount ?? 0) > 0
-                  ? 'Следите за ожиданием в очереди: растёт ли оно на новых снимках.'
+                  ? t("Следите за ожиданием в очереди: растёт ли оно на новых снимках.")
                   : (metrics()?.queue?.plannedCount ?? 0) > 0
-                    ? 'Сейчас ничего не выполняется. Причины ожидания и сроки — ниже.'
-                    : 'Сейчас ничего не выполняется, очередь пуста.'}
+                    ? t("Сейчас ничего не выполняется. Причины ожидания и сроки — ниже.")
+                    : t("Сейчас ничего не выполняется, очередь пуста.")}
           </p>
         </div>
         <dl class="worker-task-summary">
-          <Fact label="В работе" value={count(activeCount())} detail="Текущие попытки выполнения" />
+          <Fact label={t("В работе")} value={count(activeCount())} detail={t("Текущие попытки выполнения")} />
           <Fact
-            label="Готовы к запуску"
+            label={t("Готовы к запуску")}
             value={queueAvailable() ? count(metrics()?.queue?.readyCount) : '—'}
-            detail="Без известных ограничений"
+            detail={t("Без известных ограничений")}
           />
           <Fact
-            label="Ждут условий"
+            label={t("Ждут условий")}
             value={queueAvailable() ? count(metrics()?.queue?.plannedCount) : '—'}
-            detail="Расписание, паузы и ограничения"
+            detail={t("Расписание, паузы и ограничения")}
           />
         </dl>
         <Show when={jobs().length}>
           <div class="worker-task-active">
-            <h4 class="worker-task-subheading">Выполняются сейчас</h4>
+            <h4 class="worker-task-subheading">{t("Выполняются сейчас")}</h4>
             <ul class="worker-task-list">
               <For each={visibleJobs()}>
                 {(job) => (
@@ -408,7 +403,7 @@ export function WorkerTasks(
                 onToggle={(event) => setActiveExpanded(event.currentTarget.open)}
               >
                 <summary data-focus-key="worker-tasks:more">
-                  Остальные активные попытки: {jobs().length - visibleJobs().length}
+                  {t("Остальные активные попытки: ")}{jobs().length - visibleJobs().length}
                 </summary>
                 <ul class="worker-task-list">
                   <For each={jobs().slice(visibleJobs().length)}>
@@ -425,17 +420,17 @@ export function WorkerTasks(
           title={metrics()?.lastProgressAt ? formatMoment(metrics()?.lastProgressAt) : undefined}
         >
           {metrics()?.lastProgressAt
-            ? `Последний прогресс воркера: ${age(elapsed(props.panel.now(), metrics()?.lastProgressAt, metrics()?.lastProgressAgeSeconds))}`
-            : 'Прогресс воркера пока не зафиксирован'}
+            ? t("Последний прогресс воркера: {0}", {"0": age(elapsed(props.panel.now(), metrics()?.lastProgressAt, metrics()?.lastProgressAgeSeconds))})
+            : t("Прогресс воркера пока не зафиксирован")}
         </p>
         <div class="worker-task-samples">
           <span>
-            Снимок задач: {formatMoment(metrics()?.sampledAt)} (
+            {t("Снимок задач: ")}{formatMoment(metrics()?.sampledAt)} (
             {age(elapsed(props.panel.now(), metrics()?.sampledAt, metrics()?.sampleAgeSeconds))})
           </span>
           <Show when={metrics()?.queue}>
             <span>
-              Очередь: {formatMoment(metrics()?.queue?.sampledAt)} (
+              {t("Очередь: ")}{formatMoment(metrics()?.queue?.sampledAt)} (
               {age(
                 elapsed(
                   props.panel.now(),

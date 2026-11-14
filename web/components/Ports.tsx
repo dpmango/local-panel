@@ -1,3 +1,4 @@
+import { t, localeTag } from "../i18n.ts";
 import type { PanelProps, Route } from '../types.ts';
 import { createMemo, For, Show } from 'solid-js';
 import { Icon } from './ui.tsx';
@@ -7,14 +8,14 @@ export function Ports(props: PanelProps) {
   const ports = () => panel.snapshot()?.ports || [];
   const rows = createMemo(() => {
     const route = panel.route(),
-      query = route.portQuery.toLocaleLowerCase('ru-RU');
+      query = route.portQuery.toLocaleLowerCase(localeTag());
     const order = { project: 0, infrastructure: 1, system: 2 };
     return ports()
       .filter(
         (port) =>
           (route.portCategory === 'all' || port.category === route.portCategory) &&
           `${port.port} ${port.process} ${port.projectName || ''} ${port.addresses.join(' ')} ${port.pids.join(' ')}`
-            .toLocaleLowerCase('ru-RU')
+            .toLocaleLowerCase(localeTag())
             .includes(query)
       )
       .sort(
@@ -33,11 +34,11 @@ export function Ports(props: PanelProps) {
     >
       <div class="ports-heading">
         <div>
-          <h1 id="ports-heading">Занятые порты</h1>
-          <p>Слушающие TCP-порты и процессы, которым они принадлежат.</p>
+          <h1 id="ports-heading">{t("Занятые порты")}</h1>
+          <p>{t("Слушающие TCP-порты и процессы, которым они принадлежат.")}</p>
         </div>
         <span id="port-result-count" class="section-context">
-          {rows().length} из {ports().length}
+          {rows().length} {t(" из ")}{ports().length}
         </span>
       </div>
       <div class="ports-controls">
@@ -46,8 +47,8 @@ export function Ports(props: PanelProps) {
           <input
             id="port-search"
             type="search"
-            placeholder="Порт, процесс или проект"
-            aria-label="Найти порт"
+            placeholder={t("Порт, процесс или проект")}
+            aria-label={t("Найти порт")}
             autocomplete="off"
             value={panel.route().portQuery}
             onInput={(event) =>
@@ -56,19 +57,19 @@ export function Ports(props: PanelProps) {
           />
         </label>
         <label>
-          <span class="sr-only">Категория портов</span>
+          <span class="sr-only">{t("Категория портов")}</span>
           <select
             id="port-category"
-            aria-label="Категория портов"
+            aria-label={t("Категория портов")}
             value={panel.route().portCategory}
             onChange={(event) =>
               panel.setRoute({ portCategory: event.currentTarget.value as Route['portCategory'] })
             }
           >
-            <option value="all">Все процессы</option>
-            <option value="project">Проекты</option>
-            <option value="infrastructure">Инфраструктура</option>
-            <option value="system">Система и приложения</option>
+            <option value="all">{t("Все процессы")}</option>
+            <option value="project">{t("Проекты")}</option>
+            <option value="infrastructure">{t("Инфраструктура")}</option>
+            <option value="system">{t("Система и приложения")}</option>
           </select>
         </label>
       </div>
@@ -76,10 +77,10 @@ export function Ports(props: PanelProps) {
         <table class="port-table">
           <thead>
             <tr>
-              <th scope="col">Порт</th>
-              <th scope="col">Процесс</th>
-              <th scope="col">Проект</th>
-              <th scope="col">Адреса</th>
+              <th scope="col">{t("Порт")}</th>
+              <th scope="col">{t("Процесс")}</th>
+              <th scope="col">{t("Проект")}</th>
+              <th scope="col">{t("Адреса")}</th>
               <th scope="col">PID</th>
             </tr>
           </thead>
@@ -98,10 +99,10 @@ export function Ports(props: PanelProps) {
                         fallback={
                           <span class="port-category-label">
                             {owner()?.hidden
-                              ? `${owner()?.name} (скрыт)`
+                              ? t("{0} (скрыт)", {"0": owner()?.name})
                               : port.category === 'infrastructure'
-                                ? 'Инфраструктура'
-                                : 'Система / приложение'}
+                                ? t("Инфраструктура")
+                                : t("Система / приложение")}
                           </span>
                         }
                       >
@@ -114,14 +115,14 @@ export function Ports(props: PanelProps) {
                           {port.projectName || port.projectId}
                         </button>
                         <Show when={port.temporary}>
-                          <div class="port-scope">Временный проект</div>
+                          <div class="port-scope">{t("Временный проект")}</div>
                         </Show>
                       </Show>
                     </td>
                     <td class="port-address">
                       <div>{port.addresses.join(', ')}</div>
                       <div class="port-scope" classList={{ network: port.scope === 'network' }}>
-                        {port.scope === 'network' ? 'Сетевой адрес' : 'Этот Mac'}
+                        {port.scope === 'network' ? t("Сетевой адрес") : t("Этот Mac")}
                       </div>
                     </td>
                     <td class="port-pids">{port.pids.join(', ')}</td>
@@ -133,8 +134,7 @@ export function Ports(props: PanelProps) {
         </table>
       </div>
       <p id="ports-empty" class="ports-empty" hidden={Boolean(rows().length)}>
-        Нет портов по выбранному фильтру.
-      </p>
+        {t("Нет портов по выбранному фильтру.")}</p>
     </section>
   );
 }

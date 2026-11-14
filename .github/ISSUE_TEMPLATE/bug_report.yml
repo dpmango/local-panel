@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible Local Panel problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, databases, private paths, or sensitive logs. Use the security policy for vulnerabilities.
+  - type: input
+    id: version
+    attributes:
+      label: Local Panel version or commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: macOS and Bun versions
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use a minimal synthetic example if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted errors or screenshots

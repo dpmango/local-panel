@@ -1,3 +1,4 @@
+import { t } from '../i18n.ts';
 import type { JSX } from 'solid-js';
 import type { ResourceValue } from '../lib/format.ts';
 import type { Snapshot } from '../types.ts';
@@ -106,7 +107,7 @@ export function Status(props: { status: string; service?: boolean }) {
   return (
     <span class={`project-status tone-${state()[1]}`}>
       <span class="status-dot" />
-      {state()[0]}
+      {t(state()[0])}
     </span>
   );
 }

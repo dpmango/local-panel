@@ -43,10 +43,10 @@ func panelMenuImage(resources: PanelResourceSummary?, fresh: Bool) -> NSImage {
 
 func panelMenuTooltip(resources: PanelResourceSummary?, notice: String?, issueCount: Int) -> String {
     if let notice { return "Local Panel — \(notice)" }
-    guard let resources else { return "Local Panel — нагрузка неизвестна" }
-    let cpu = resources.cpuPercent.map(panelCPU) ?? "нет данных"
-    let memory = resources.memoryBytes.map(panelMemory) ?? "нет данных"
-    let cpuShare = resources.cpuFraction.map { panelCPU($0 * 100) } ?? "нет данных"
-    let memoryShare = resources.memoryFraction.map { panelCPU($0 * 100) } ?? "нет данных"
-    return "Local Panel — нагрузка проектов\nСлева CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСправа RAM (RSS): \(memory) · \(memoryShare) памяти Mac\nВнешнее кольцо: одно ядро / 1 ГБ. Среднее: до жёлтого порога панели. Внутреннее: до красного.\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти."
+    guard let resources else { return panelText("Local Panel — нагрузка неизвестна") }
+    let cpu = resources.cpuPercent.map(panelCPU) ?? panelText("нет данных")
+    let memory = resources.memoryBytes.map(panelMemory) ?? panelText("нет данных")
+    let cpuShare = resources.cpuFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
+    let memoryShare = resources.memoryFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
+    return panelText("Local Panel — нагрузка проектов\nСлева CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСправа RAM (RSS): \(memory) · \(memoryShare) памяти Mac\nВнешнее кольцо: одно ядро / 1 ГБ. Среднее: до жёлтого порога панели. Внутреннее: до красного.\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти.")
 }

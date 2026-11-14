@@ -1,3 +1,4 @@
+import { t, tService, tEvent, localeTag } from "../i18n.ts";
 import type { JSX } from 'solid-js';
 import {
   errorMessage,
@@ -69,7 +70,7 @@ function ProjectLink(props: { panel: Panel; project: Project; serviceId?: string
       type="button"
       class="dashboard-project-link"
       data-dashboard-project={props.project.id}
-      aria-label={`Открыть проект ${props.project.name}`}
+      aria-label={t("Открыть проект {0}", {"0": props.project.name})}
       onClick={() => props.panel.selectProject(props.project.id, props.serviceId || '')}
     >
       {props.project.name}
@@ -90,7 +91,7 @@ function Widget(props: {
       <div class="dashboard-widget-heading">
         <h2>{props.title}</h2>
         <Action panel={props.panel} view={props.view}>
-          {props.link || 'Подробнее'}
+          {props.link || t("Подробнее")}
         </Action>
       </div>
       {props.children}
@@ -121,8 +122,8 @@ function Ranking(props: {
     <section class={`dashboard-ranking dashboard-ranking-${props.kind}`}>
       <div class="dashboard-ranking-heading">
         <div>
-          <h2>{props.kind === 'cpu' ? 'Загрузка CPU' : 'Память RAM'}</h2>
-          <p>{props.fresh ? 'Сейчас у проектов' : 'Последний снимок проектов'}</p>
+          <h2>{props.kind === 'cpu' ? t("Загрузка CPU") : t("Память RAM")}</h2>
+          <p>{props.fresh ? t("Сейчас у проектов") : t("Последний снимок проектов")}</p>
         </div>
         <strong class="dashboard-resource-total">{format(total())}</strong>
       </div>
@@ -143,7 +144,7 @@ function Ranking(props: {
       <Show
         when={ranked().length}
         fallback={
-          <p class="dashboard-empty">Добавьте проект в настройках или дождитесь первого сбора.</p>
+          <p class="dashboard-empty">{t("Добавьте проект в настройках или дождитесь первого сбора.")}</p>
         }
       >
         <ol id={`dashboard-rank-${props.kind}`} class="dashboard-rank-list">
@@ -159,8 +160,8 @@ function Ranking(props: {
                   <strong>{format(project.status === 'unknown' ? null : project[metric()])}</strong>
                   <span>
                     {project.status === 'unknown'
-                      ? 'Нет данных'
-                      : `${share(project).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}% от суммы`}
+                      ? t("Нет данных")
+                      : t("{0}% от суммы", {"0": share(project).toLocaleString(localeTag(), { maximumFractionDigits: 1 })})}
                   </span>
                 </div>
                 <div class="dashboard-rank-track" aria-hidden="true">
@@ -179,14 +180,14 @@ function Ranking(props: {
             onClick={() => setExpanded((value) => !value)}
           >
             <span aria-hidden="true">{expanded() ? '▴' : '▾'}</span>
-            {expanded() ? 'Свернуть' : `Показать остальные (${ranked().length - rankingLimit})`}
+            {expanded() ? t("Свернуть") : t("Показать остальные ({0})", {"0": ranked().length - rankingLimit})}
           </button>
         </Show>
       </Show>
       <p class="dashboard-card-note">
         {props.kind === 'cpu'
-          ? '100% CPU = одно ядро. Полосы показывают долю среди проектов.'
-          : 'RSS процессов. Полосы показывают долю среди проектов, не от памяти Mac.'}
+          ? t("100% CPU = одно ядро. Полосы показывают долю среди проектов.")
+          : t("RSS процессов. Полосы показывают долю среди проектов, не от памяти Mac.")}
       </p>
     </section>
   );
@@ -267,23 +268,23 @@ export function Dashboard(props: PanelProps) {
     <section
       id="dashboard-view"
       class="dashboard-view"
-      aria-label="Общий обзор проектов"
+      aria-label={t("Общий обзор проектов")}
       hidden={panel.route().view !== 'dashboard'}
     >
       <div class="dashboard-heading">
         <div>
-          <h1>Обзор проектов</h1>
-          <p class="page-description">Кто потребляет ресурсы и что требует внимания на этом Mac.</p>
+          <h1>{t("Обзор проектов")}</h1>
+          <p class="page-description">{t("Кто потребляет ресурсы и что требует внимания на этом Mac.")}</p>
         </div>
         <div class="dashboard-context">
           <Stat
-            label="проектов работают"
+            label={t("проектов работают")}
             value={
               summary().known.length ? `${summary().running} / ${summary().projects.length}` : '—'
             }
           />
           <Stat
-            label="процессов проектов"
+            label={t("процессов проектов")}
             value={summary().known.length ? summary().processes : '—'}
           />
         </div>
@@ -291,8 +292,8 @@ export function Dashboard(props: PanelProps) {
       <Show when={!fresh()}>
         <p class="dashboard-snapshot-note">
           {panel.snapshot()?.scannedAt
-            ? `Показан последний снимок от ${formatMoment(panel.snapshot()!.scannedAt)}. Текущее состояние не подтверждено.`
-            : 'Собираем первый снимок процессов…'}
+            ? t("Показан последний снимок от {0}. Текущее состояние не подтверждено.", {"0": formatMoment(panel.snapshot()!.scannedAt)})
+            : t("Собираем первый снимок процессов…")}
         </p>
       </Show>
       <div class="dashboard-resources" classList={{ 'dashboard-data-stale': !fresh() }}>
@@ -306,12 +307,9 @@ export function Dashboard(props: PanelProps) {
         />
       </div>
       <p class="dashboard-resource-note">
-        Видимые проекты с данными: {summary().known.length} из {summary().projects.length}. Скрытые
-        и архивные проекты не входят в суммы. Общие страницы памяти разных процессов могут
-        учитываться повторно.
-      </p>
+        {t("Видимые проекты с данными: ")}{summary().known.length} {t(" из ")}{summary().projects.length}{t(". Скрытые и архивные проекты не входят в суммы. Общие страницы памяти разных процессов могут учитываться повторно.")}</p>
       <div class="dashboard-primary-widgets">
-        <Widget panel={panel} title="Требует внимания" view="projects" link="Все проекты">
+        <Widget panel={panel} title={t("Требует внимания")} view="projects" link={t("Все проекты")}>
           <strong
             class="dashboard-issue-count"
             classList={{ 'dashboard-stat-warning': summary().issues.length > 0 }}
@@ -319,10 +317,10 @@ export function Dashboard(props: PanelProps) {
             {fresh() ? summary().issues.length : '—'}
           </strong>
           <Show when={!fresh()}>
-            <p class="dashboard-empty">Нужен свежий снимок для оценки состояния проектов.</p>
+            <p class="dashboard-empty">{t("Нужен свежий снимок для оценки состояния проектов.")}</p>
           </Show>
           <Show when={fresh() && !summary().issues.length}>
-            <p class="dashboard-empty">Нет подтверждённых проблем у видимых проектов.</p>
+            <p class="dashboard-empty">{t("Нет подтверждённых проблем у видимых проектов.")}</p>
           </Show>
           <For each={summary().issues.slice(0, 4)}>
             {(issue) => (
@@ -332,30 +330,30 @@ export function Dashboard(props: PanelProps) {
                   project={summary().projects.find((project) => project.id === issue.projectId)!}
                   serviceId={issue.serviceId}
                 />
-                <p>{issue.message}</p>
+                <p>{t(issue.message)}</p>
               </div>
             )}
           </For>
         </Widget>
         <Widget
           panel={panel}
-          title="Версии и CVE"
+          title={t("Версии и CVE")}
           view="software"
-          link="Открыть каталог"
+          link={t("Открыть каталог")}
           class="dashboard-security"
         >
-          <Show when={panel.softwareError() || panel.software()?.error}>
-            <p class="dashboard-warning">{panel.softwareError() || panel.software()?.error}</p>
+          <Show when={t(panel.softwareError() || panel.software()?.error)}>
+            <p class="dashboard-warning">{t(panel.softwareError() || panel.software()?.error)}</p>
           </Show>
           <Show
             when={security()}
-            fallback={<p class="dashboard-empty">Загружаем сохранённые результаты проверок…</p>}
+            fallback={<p class="dashboard-empty">{t("Загружаем сохранённые результаты проверок…")}</p>}
           >
             {(stats) => (
               <>
                 <div class="dashboard-security-stats">
                   <Stat
-                    label="используемых версий с CVE"
+                    label={t("используемых версий с CVE")}
                     value={fresh() ? stats().activeRisk.length : '—'}
                     class={stats().activeRisk.length ? 'dashboard-stat-risk' : ''}
                   >
@@ -364,11 +362,10 @@ export function Dashboard(props: PanelProps) {
                       view="software"
                       options={{ filter: 'active-risk', scope: 'local' }}
                     >
-                      Используемые версии
-                    </Action>
+                      {t("Используемые версии")}</Action>
                   </Stat>
                   <Stat
-                    label="версий с CVE в lock-файлах"
+                    label={t("версий с CVE в lock-файлах")}
                     value={stats().lockRisk.length}
                     class={stats().lockRisk.length ? 'dashboard-stat-warning' : ''}
                   >
@@ -377,14 +374,12 @@ export function Dashboard(props: PanelProps) {
                       view="software"
                       options={{ filter: 'risk', scope: 'all' }}
                     >
-                      Все совпадения
-                    </Action>
+                      {t("Все совпадения")}</Action>
                   </Stat>
                 </div>
                 <Show when={!fresh()}>
                   <p class="dashboard-warning">
-                    Нет свежей привязки версий к работающим процессам.
-                  </p>
+                    {t("Нет свежей привязки версий к работающим процессам.")}</p>
                 </Show>
                 <div class="dashboard-risk-list">
                   <For each={stats().activeRisk.slice(0, 3)}>
@@ -394,9 +389,9 @@ export function Dashboard(props: PanelProps) {
                           {item.name} {item.version}
                         </strong>
                         <span>
-                          {item.check!.advisories.length} совпад. CVE ·{' '}
-                          {SEVERITY[securityStatus(item).severity]?.[0] || 'Серьёзность не указана'}
-                          {securityStatus(item).incomplete ? ' · проверка неполная' : ''}
+                          {item.check!.advisories.length} {t(" совпад. CVE ·")}{' '}
+                          {t(SEVERITY[securityStatus(item).severity]?.[0] || "Серьёзность не указана")}
+                          {securityStatus(item).incomplete ? t(" · проверка неполная") : ''}
                         </span>
                       </div>
                     )}
@@ -404,14 +399,13 @@ export function Dashboard(props: PanelProps) {
                 </div>
                 <div class="dashboard-security-coverage">
                   <span>
-                    Полная проверка CVE: {stats().checked} из {stats().total} версий
-                  </span>
+                    {t("Полная проверка CVE: ")}{stats().checked} {t(" из ")}{stats().total} {t(" версий")}</span>
                   <Action
                     panel={panel}
                     view="software"
                     options={{ scope: 'all', filter: 'unknown' }}
                   >
-                    Неполные: {stats().incomplete}
+                    {t("Неполные: ")}{stats().incomplete}
                   </Action>
                   <div class="dashboard-coverage-track" aria-hidden="true">
                     <span
@@ -427,32 +421,30 @@ export function Dashboard(props: PanelProps) {
                     view="software"
                     options={{ filter: 'risk', scope: 'local' }}
                   >
-                    Другие установки с CVE: {stats().otherRisk.length}
+                    {t("Другие установки с CVE: ")}{stats().otherRisk.length}
                   </Action>
                   <Action
                     panel={panel}
                     view="software"
                     options={{ filter: 'update', scope: 'local' }}
                   >
-                    Обновления: {stats().updates}
+                    {t("Обновления: ")}{stats().updates}
                   </Action>
                 </div>
                 <p class="dashboard-card-note">
-                  {panel.software()?.checking ? 'Проверка выполняется. ' : ''}Проверено:{' '}
-                  {formatMoment(panel.software()?.checkedAt)}. Сетевые проверки{' '}
-                  {panel.software()?.networkEnabled ? 'включены' : 'выключены'}. Lock-файл не
-                  подтверждает установку; совпадение CVE требует оценки условий эксплуатации.
-                </p>
+                  {panel.software()?.checking ? t("Проверка выполняется. ") : ''}{t("Проверено:")}{' '}
+                  {formatMoment(panel.software()?.checkedAt)}{t(". Сетевые проверки")}{' '}
+                  {panel.software()?.networkEnabled ? t("включены") : t("выключены")}{t(". Lock-файл не подтверждает установку; совпадение CVE требует оценки условий эксплуатации.")}</p>
               </>
             )}
           </Show>
         </Widget>
       </div>
       <div class="dashboard-secondary-widgets">
-        <Widget panel={panel} title="Задачи воркеров" view="projects" link="К проектам">
+        <Widget panel={panel} title={t("Задачи воркеров")} view="projects" link={t("К проектам")}>
           <div class="dashboard-worker-stats">
             <Stat
-              label="выполняется"
+              label={t("выполняется")}
               value={
                 currentWorkers().length
                   ? currentWorkers().reduce(
@@ -462,34 +454,34 @@ export function Dashboard(props: PanelProps) {
                   : '—'
               }
             />
-            <Stat label="готово к запуску" value={queueTotal('readyCount')} />
-            <Stat label="запланировано" value={queueTotal('plannedCount')} />
+            <Stat label={t("готово к запуску")} value={queueTotal('readyCount')} />
+            <Stat label={t("запланировано")} value={queueTotal('plannedCount')} />
           </div>
           <For each={summary().workers}>
             {(worker) => (
               <div class="dashboard-worker-row">
                 <ProjectLink panel={panel} project={worker.project} serviceId={worker.service.id} />
-                <span>{worker.service.name}</span>
+                <span>{tService(worker.service)}</span>
                 <Show when={!currentWorkers().includes(worker)}>
-                  <span class="dashboard-warning">Нет свежих данных</span>
+                  <span class="dashboard-warning">{t("Нет свежих данных")}</span>
                 </Show>
               </div>
             )}
           </For>
           <p class="dashboard-card-note">
             {summary().workers.length
-              ? `Данные задач: ${currentWorkers().length}/${summary().workers.length} воркеров, очередей: ${queues().length}/${summary().workers.length}.${planned().length ? ` Ближайшее время в плане: ${formatMoment(planned()[0].until)}.` : ''}`
-              : 'У проектов нет подключённой сводки задач.'}
+              ? t("Данные задач: {0}/{1} воркеров, очередей: {2}/{3}.{4}", {"0": currentWorkers().length, "1": summary().workers.length, "2": queues().length, "3": summary().workers.length, "4": planned().length ? t(" Ближайшее время в плане: {0}.", {"0": formatMoment(planned()[0].until)}) : ''})
+              : t("У проектов нет подключённой сводки задач.")}
           </p>
         </Widget>
-        <Widget panel={panel} title="TCP-порты Mac" view="ports" link="Все порты">
+        <Widget panel={panel} title={t("TCP-порты Mac")} view="ports" link={t("Все порты")}>
           <div class="dashboard-port-stats">
             <Stat
-              label="слушающих портов"
+              label={t("слушающих портов")}
               value={panel.snapshot()?.scannedAt ? panel.snapshot()!.ports.length : '—'}
             />
             <Stat
-              label="с сетевым адресом"
+              label={t("с сетевым адресом")}
               value={
                 panel.snapshot()?.scannedAt
                   ? panel.snapshot()!.ports.filter((port) => port.scope === 'network').length
@@ -507,7 +499,7 @@ export function Dashboard(props: PanelProps) {
             >
               {(entry) => (
                 <div>
-                  <span>{entry[1]}</span>
+                  <span>{t(entry[1])}</span>
                   <strong>
                     {panel.snapshot()?.scannedAt
                       ? panel.snapshot()!.ports.filter((port) => port.category === entry[0]).length
@@ -518,18 +510,17 @@ export function Dashboard(props: PanelProps) {
             </For>
           </div>
           <p class="dashboard-card-note">
-            Все слушающие TCP-порты, включая инфраструктуру и системные процессы.
-          </p>
+            {t("Все слушающие TCP-порты, включая инфраструктуру и системные процессы.")}</p>
         </Widget>
-        <Widget panel={panel} title="Последние события" view="history" link="Вся история">
-          <Show when={historyError()}>
-            <p class="dashboard-warning">{historyError()}</p>
+        <Widget panel={panel} title={t("Последние события")} view="history" link={t("Вся история")}>
+          <Show when={t(historyError())}>
+            <p class="dashboard-warning">{t(historyError())}</p>
           </Show>
           <For each={recent()}>
             {(event) => (
               <article class="dashboard-event-row">
                 <time dateTime={event.at}>{formatMoment(event.at)}</time>
-                <p>{event.message}</p>
+                <p>{tEvent(event)}</p>
                 <Show when={summary().projects.find((project) => project.id === event.projectId)}>
                   {(project) => (
                     <ProjectLink
@@ -545,10 +536,10 @@ export function Dashboard(props: PanelProps) {
           <Show when={!recent().length}>
             <p class="dashboard-empty">
               {history()
-                ? 'За последний час событий нет.'
+                ? t("За последний час событий нет.")
                 : historyError()
-                  ? 'Историю загрузить не удалось.'
-                  : 'Загружаем события…'}
+                  ? t("Историю загрузить не удалось.")
+                  : t("Загружаем события…")}
             </p>
           </Show>
         </Widget>

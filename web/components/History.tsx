@@ -1,3 +1,4 @@
+import { t, tEvent } from "../i18n.ts";
 import { createMemo, For, Show } from 'solid-js';
 import { formatMoment } from '../lib/format.ts';
 import { createHistoryData, resourcePeriods } from '../lib/charts.ts';
@@ -21,17 +22,17 @@ export function History(props: PanelProps) {
     <section
       id="history-view"
       class="history-view"
-      aria-label="История наблюдения"
+      aria-label={t("История наблюдения")}
       hidden={props.panel.route().view !== 'history'}
     >
       <div class="page-heading">
         <div>
-          <h1>История</h1>
-          <p class="page-description">Ресурсы и события за время работы панели.</p>
+          <h1>{t("История")}</h1>
+          <p class="page-description">{t("Ресурсы и события за время работы панели.")}</p>
         </div>
         <div class="history-selectors">
           <select
-            aria-label="Проект для истории"
+            aria-label={t("Проект для истории")}
             value={projectId()}
             onChange={(event) =>
               props.panel.setRoute({
@@ -42,20 +43,19 @@ export function History(props: PanelProps) {
             }
           >
             <option value="" selected={!projectId()}>
-              Все проекты: события
-            </option>
+              {t("Все проекты: события")}</option>
             <For each={projects()}>
               {(project) => (
                 <option value={project.id} selected={projectId() === project.id}>
                   {project.name}
-                  {project.archived ? ' (в архиве)' : ''}
-                  {project.hidden ? ' (скрыт)' : ''}
+                  {project.archived ? t(" (в архиве)") : ''}
+                  {project.hidden ? t(" (скрыт)") : ''}
                 </option>
               )}
             </For>
           </select>
           <select
-            aria-label="Период истории"
+            aria-label={t("Период истории")}
             value={hours()}
             onChange={(event) =>
               props.panel.setRoute({ hours: Number(event.currentTarget.value) as Period })
@@ -63,17 +63,17 @@ export function History(props: PanelProps) {
           >
             <For each={resourcePeriods}>
               {(period) => (
-                <option value={period[0]}>{period[0] === 1 ? 'За час' : `За ${period[1]}`}</option>
+                <option value={period[0]}>{period[0] === 1 ? t("За час") : t("За {0}", {"0": t(period[1])})}</option>
               )}
             </For>
           </select>
           <select
-            aria-label="Тип событий"
+            aria-label={t("Тип событий")}
             value={projectActions() ? 'actions' : 'all'}
             onChange={(event) => props.panel.setRoute({ historyActions: event.currentTarget.value === 'actions' })}
           >
-            <option value="all">Все события</option>
-            <option value="actions">Действия с проектами</option>
+            <option value="all">{t("Все события")}</option>
+            <option value="actions">{t("Действия с проектами")}</option>
           </select>
           <button
             type="button"
@@ -81,19 +81,18 @@ export function History(props: PanelProps) {
             disabled={history.loading()}
             onClick={history.refresh}
           >
-            Обновить
-          </button>
+            {t("Обновить")}</button>
         </div>
       </div>
       <p class="history-since">
         {history.data()?.since
-          ? `Наблюдение с ${formatMoment(series()?.peaks?.since || history.data()?.since)}. ${series()?.peaks ? 'Рекорды сохраняются за всё время. ' : ''}Линия — среднее за ${hours() > 24 ? 'час' : 'минуту'}, полоса — сохранённые пики. Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка. История нагрузки — 30 дней. Время московское.`
+          ? t("Наблюдение с {0}. {1}Линия — среднее за {2}, полоса — сохранённые пики. Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка. История нагрузки — 30 дней. Время московское.", {"0": formatMoment(series()?.peaks?.since || history.data()?.since), "1": series()?.peaks ? t("Рекорды сохраняются за всё время. ") : '', "2": hours() > 24 ? t("час") : t("минуту")})
           : history.loading()
-            ? 'Загружаем историю наблюдения…'
-            : 'История появится после начала наблюдения.'}
+            ? t("Загружаем историю наблюдения…")
+            : t("История появится после начала наблюдения.")}
       </p>
       <div class="notice notice-error" role="status" hidden={!history.error()}>
-        {history.error()}
+        {t(history.error())}
       </div>
       <ResourceCharts
         class="history-charts resource-charts"
@@ -101,18 +100,17 @@ export function History(props: PanelProps) {
         projectId={projectId}
       />
       <div class="section-heading">
-        <h2>{projectActions() ? 'Действия с проектами' : 'События'}</h2>
+        <h2>{projectActions() ? t("Действия с проектами") : t("События")}</h2>
         <span class="section-context">
-          {events().length}{events().length === 200 ? ' последних' : ''} за выбранный период
-        </span>
+          {events().length}{events().length === 200 ? t(" последних") : ''} {t(" за выбранный период")}</span>
       </div>
-      <p class="history-since">Действия с проектами сохраняются без ограничения срока, остальные события — сутки. В списке до 200 последних записей за выбранный период.</p>
+      <p class="history-since">{t("Действия с проектами сохраняются без ограничения срока, остальные события — сутки. В списке до 200 последних записей за выбранный период.")}</p>
       <div class="event-list">
         <For
           each={events()}
           fallback={
             <p class="history-empty">
-              {history.loading() ? 'Загружаем события…' : 'Событий за этот период нет.'}
+              {history.loading() ? t("Загружаем события…") : t("Событий за этот период нет.")}
             </p>
           }
         >
@@ -122,10 +120,10 @@ export function History(props: PanelProps) {
                 {formatMoment(event.at)}
               </time>
               <div class="event-body">
-                <p class="event-message">{event.message}</p>
+                <p class="event-message">{tEvent(event)}</p>
                 <span class="event-context">
                   {[
-                    names().get(event.projectId || '') || event.projectId || 'Панель',
+                    names().get(event.projectId || '') || event.projectId || t("Панель"),
                     event.serviceId,
                   ]
                     .filter(Boolean)

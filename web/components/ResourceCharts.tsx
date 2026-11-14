@@ -1,3 +1,4 @@
+import { t, localeTag } from "../i18n.ts";
 import { createEffect, createMemo, createSignal, For, Show, onMount, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { History, PanelProps, Period, Project, Service } from '../types.ts';
@@ -101,11 +102,11 @@ function MetricChart(
   return (
     <section class={`resource-chart resource-${props.metric[3]}`} classList={{ 'resource-split': chart().split, 'resource-project': !props.serviceId }}>
       <div class="resource-heading">
-        <Show when={props.compact} fallback={<h3>{title}</h3>}>
-          <h5>{title}</h5>
+        <Show when={props.compact} fallback={<h3>{t(title)}</h3>}>
+          <h5>{t(title)}</h5>
         </Show>
         <span class="resource-sample-label">
-          {props.current?.() ? 'Сейчас' : 'Последний замер'}
+          {props.current?.() ? t("Сейчас") : t("Последний замер")}
         </span>
       </div>
       <div class="resource-reading">
@@ -113,12 +114,12 @@ function MetricChart(
           {format(props.current?.()?.[metric] ?? chart().values.at(-1)?.[metric])}
         </strong>
         <span class="resource-unit-note">
-          {metric === 'cpuPercent' ? '100% = одно ядро' : 'память процессов · RSS'}
+          {metric === 'cpuPercent' ? t("100% = одно ядро") : t("память процессов · RSS")}
         </span>
       </div>
       <Show when={!props.serviceId}>
-        <div class="resource-legend" aria-label="Группы процессов">
-          <span class="resource-total">Всего</span>
+        <div class="resource-legend" aria-label={t("Группы процессов")}>
+          <span class="resource-total">{t("Всего")}</span>
           <For each={chart().groups}>
             {(group) => (
               <span class={`resource-group-${group.id}`}>
@@ -134,8 +135,8 @@ function MetricChart(
           fallback={
             <p class="chart-empty">
               {props.projectId()
-                ? 'За этот период замеров пока нет.'
-                : 'Выберите проект, чтобы посмотреть ресурсы.'}
+                ? t("За этот период замеров пока нет.")
+                : t("Выберите проект, чтобы посмотреть ресурсы.")}
             </p>
           }
         >
@@ -145,7 +146,7 @@ function MetricChart(
             role="img"
             tabindex="0"
             data-focus-key={`chart:${props.serviceId?.() || props.projectId()}:${metric}`}
-            aria-label={`${props.compact ? 'Воркер: ' : ''}${title}. ${!props.serviceId ? 'Основные процессы — голубая линия, фоновые — оранжевая, всего — серая. ' : ''}Стрелки влево и вправо — замеры. Линия — среднее за ${chart().bucketMs === 3600000 ? 'час' : 'минуту'}, полоса — сохранённые пики. Пробелы наблюдения не соединяются.`}
+            aria-label={t("{0}{1}. {2}Стрелки влево и вправо — замеры. Линия — среднее за {3}, полоса — сохранённые пики. Пробелы наблюдения не соединяются.", {"0": props.compact ? t("Воркер: ") : '', "1": t(title), "2": !props.serviceId ? t("Основные процессы — голубая линия, фоновые — оранжевая, всего — серая. ") : '', "3": chart().bucketMs === 3600000 ? t("час") : t("минуту")})}
             onPointerMove={pointerMove}
             onPointerLeave={() => {
               if (document.activeElement !== svg) hide();
@@ -225,7 +226,7 @@ function MetricChart(
                     class="resource-peak"
                   >
                     <title>
-                      Рекорд: {format(peak().value)} · {formatMoment(peak().at)}
+                      {t("Рекорд: ")}{format(peak().value)} · {formatMoment(peak().at)}
                     </title>
                   </path>
                   <text
@@ -239,7 +240,7 @@ function MetricChart(
                     }
                     class="resource-peak-label"
                   >
-                    Пик {format(peak().value)}
+                    {t("Пик ")}{format(peak().value)}
                   </text>
                 </>
               )}
@@ -298,12 +299,12 @@ function MetricChart(
                   left: `${Math.max(0, Math.min((canvas?.clientWidth || 230) - 220, (chart().x(point().at) / chart().width) * (canvas?.clientWidth || 230) - 110))}px`,
                 }}
               >
-                {formatMoment(point().at)} · {props.serviceId ? '' : 'всего '}{format(point()[metric])} · пик{' '}
+                {formatMoment(point().at)} · {props.serviceId ? '' : t("всего ")}{format(point()[metric])} {t(" · пик")}{' '}
                 {format(point()[maximum] ?? point()[metric])}
                 <For each={chart().groups}>
                   {(group) => (
                     <div class={`resource-group-${group.id}`}>
-                      {group.label}: {format(point().groups?.[group.id][metric])} · пик{' '}
+                      {group.label}: {format(point().groups?.[group.id][metric])} {t(" · пик")}{' '}
                       {format(point().groups?.[group.id][maximum])}
                     </div>
                   )}
@@ -316,24 +317,24 @@ function MetricChart(
       <div class="resource-record">
         <div>
           <span class="resource-record-label">
-            {!props.serviceId ? 'Всего · ' : ''}{props.compact
-              ? 'Пик за период'
+            {!props.serviceId ? t("Всего · ") : ''}{props.compact
+              ? t("Пик за период")
               : chart().series?.peaks
-                ? 'Максимум за всё время'
-                : 'Максимум в доступной истории'}
+                ? t("Максимум за всё время")
+                : t("Максимум в доступной истории")}
           </span>
           <time
             class="resource-record-time"
             dateTime={chart().peak?.at}
             title={
               chart().peak
-                ? new Date(chart().peak?.at || '').toLocaleString('ru-RU', {
-                    timeZone: 'Europe/Moscow',
+                ? new Date(chart().peak?.at || '').toLocaleString(localeTag(), {
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                   })
                 : undefined
             }
           >
-            {chart().peak ? formatMoment(chart().peak?.at) : 'Появится после первого замера'}
+            {chart().peak ? formatMoment(chart().peak?.at) : t("Появится после первого замера")}
           </time>
         </div>
         <strong class="resource-record-value">{format(chart().peak?.value)}</strong>
@@ -375,7 +376,7 @@ function PeriodButtons(props: PanelProps & { hours: Accessor<Period>; worker?: b
     <div
       class="resource-ranges"
       role="group"
-      aria-label={props.worker ? 'Период графиков воркера' : 'Период графика ресурсов'}
+      aria-label={props.worker ? t("Период графиков воркера") : t("Период графика ресурсов")}
     >
       <For each={resourcePeriods}>
         {(period) => (
@@ -389,7 +390,7 @@ function PeriodButtons(props: PanelProps & { hours: Accessor<Period>; worker?: b
               props.panel.setRoute({ [props.worker ? 'workerHours' : 'hours']: period[0] })
             }
           >
-            {period[1]}
+            {t(period[1])}
           </button>
         )}
       </For>
@@ -429,11 +430,11 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
     <section
       id="project-resources"
       class="project-resources"
-      aria-label="Потребление ресурсов проекта"
+      aria-label={t("Потребление ресурсов проекта")}
       hidden={!props.project()}
     >
       <div class="resource-section-heading">
-        <h2>Потребление</h2>
+        <h2>{t("Потребление")}</h2>
         <PeriodButtons panel={props.panel} hours={hours} />
       </div>
       <ResourceCharts
@@ -443,14 +444,9 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
         peaks={peaks}
       />
       <p class="resource-caption">
-        {series()?.peaks ? `Рекорды с ${formatMoment(series()?.peaks?.since)}. ` : ''}Линия —
-        среднее за {hours() > 24 ? 'час' : 'минуту'}, полоса — сохранённые пики. История нагрузки —
-        30 дней. Время московское.
-        {' '}Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки.
-        Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка.
-      </p>
+        {series()?.peaks ? t("Рекорды с {0}. ", {"0": formatMoment(series()?.peaks?.since)}) : ''}{t("Линия — среднее за ")}{hours() > 24 ? t("час") : t("минуту")}{t(", полоса — сохранённые пики. История нагрузки — 30 дней. Время московское.")}{' '}{t("Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка.")}</p>
       <p class="resource-error" role="status" hidden={!history.error()}>
-        {history.error()}
+        {t(history.error())}
       </p>
     </section>
   );
@@ -487,9 +483,9 @@ export function WorkerResources(
   });
   const first = () => history.data()?.series[0]?.points[0];
   return (
-    <section class="worker-resources" aria-label="Потребление ресурсов воркера">
+    <section class="worker-resources" aria-label={t("Потребление ресурсов воркера")}>
       <div class="worker-resources-heading">
-        <h4>Потребление воркера</h4>
+        <h4>{t("Потребление воркера")}</h4>
         <PeriodButtons panel={props.panel} hours={hours} worker />
       </div>
       <ResourceCharts
@@ -502,17 +498,16 @@ export function WorkerResources(
       />
       <p class="resource-caption">
         {first()
-          ? `Замеры с ${formatMoment(first()?.at)}. `
-          : 'В выбранном периоде замеров воркера пока нет. '}
-        Только процессы воркера. Среднее и пики за {hours() > 24 ? 'час' : 'минуту'}; время МСК.
-        {!fresh()
-          ? ' Текущий снимок процессов недоступен или устарел.'
+          ? t("Замеры с {0}. ", {"0": formatMoment(first()?.at)})
+          : t("В выбранном периоде замеров воркера пока нет. ")}
+        {t("Только процессы воркера. Среднее и пики за ")}{hours() > 24 ? t("час") : t("минуту")}{t("; время МСК.")}{!fresh()
+          ? t(" Текущий снимок процессов недоступен или устарел.")
           : !props.service()?.pids.length
-            ? ' Процесс воркера остановлен.'
+            ? t(" Процесс воркера остановлен.")
             : ''}
       </p>
       <p class="resource-error" role="status" hidden={!history.error()}>
-        {history.error()}
+        {t(history.error())}
       </p>
     </section>
   );

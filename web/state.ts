@@ -1,3 +1,4 @@
+import { t, locale } from "./i18n.ts";
 import {
   ApiError,
   errorMessage,
@@ -54,7 +55,7 @@ export function createPanel(): Panel {
       mutation = method !== 'GET';
     if (mutation && !csrfToken()) {
       const error = new ApiError(
-        'Нет действующего ключа сессии. Обновите страницу перед сохранением или управлением службами.'
+        t("Нет действующего ключа сессии. Обновите страницу перед сохранением или управлением службами.")
       );
       error.status = 403;
       throw error;
@@ -71,18 +72,18 @@ export function createPanel(): Panel {
           ...(options.signal ? [options.signal] : []),
         ]),
         headers: mutation
-          ? { 'Content-Type': 'application/json', 'X-Panel-Token': csrfToken() }
-          : {},
+          ? { 'Content-Type': 'application/json', 'X-Panel-Token': csrfToken(), 'Accept-Language': 'ru' }
+          : { 'Accept-Language': 'ru' },
         body: mutation ? JSON.stringify(options.body) : undefined,
       });
     } catch (cause) {
       if (!mutation && (lifetime.signal.aborted || options.signal?.aborted)) throw cause;
       const error = new ApiError(
         mutation
-          ? 'Результат запроса неизвестен: соединение прервалось. Проверьте актуальное состояние перед новым действием.'
+          ? t("Результат запроса неизвестен: соединение прервалось. Проверьте актуальное состояние перед новым действием.")
           : cause instanceof Error && cause.name === 'TimeoutError'
-            ? 'Локальная панель не ответила вовремя.'
-            : 'Нет соединения с локальной панелью.'
+            ? t("Локальная панель не ответила вовремя.")
+            : t("Нет соединения с локальной панелью.")
       );
       error.unknown = mutation;
       throw error;
@@ -93,8 +94,8 @@ export function createPanel(): Panel {
     } catch {
       const error = new ApiError(
         mutation && response.ok
-          ? 'Результат запроса неизвестен: подтверждение не удалось прочитать.'
-          : `Панель вернула некорректный ответ (HTTP ${response.status}).`
+          ? t("Результат запроса неизвестен: подтверждение не удалось прочитать.")
+          : t("Панель вернула некорректный ответ (HTTP {0}).", {"0": response.status})
       );
       error.unknown = mutation && response.ok;
       throw error;
@@ -102,13 +103,13 @@ export function createPanel(): Panel {
     if (!response.ok) {
       const error = new ApiError(
         response.status === 403
-          ? 'Ключ сессии устарел или запрос отклонён. Обновите страницу; действие автоматически не повторялось.'
+          ? t("Ключ сессии устарел или запрос отклонён. Обновите страницу; действие автоматически не повторялось.")
           : typeof result === 'object' &&
               result !== null &&
               'error' in result &&
               typeof result.error === 'string'
             ? result.error
-            : `Запрос не выполнен: HTTP ${response.status}.`
+            : t("Запрос не выполнен: HTTP {0}.", {"0": response.status})
       );
       error.status = response.status;
       throw error;
@@ -119,7 +120,7 @@ export function createPanel(): Panel {
   function applySnapshot(snapshot: Snapshot) {
     if (!visible()) return;
     if (!snapshot || !Array.isArray(snapshot.projects) || !Array.isArray(snapshot.ports))
-      throw new ApiError('Панель получила неполный снимок процессов.');
+      throw new ApiError(t("Панель получила неполный снимок процессов."));
     if (
       data.snapshot?.scannedAt &&
       snapshot.scannedAt &&
@@ -307,8 +308,8 @@ export function createPanel(): Panel {
       setNotificationReport(report);
       notify(
         report.enabled
-            ? 'Системные уведомления включены для этого Mac и работают при закрытой вкладке.'
-            : 'Системные уведомления выключены для этого Mac.'
+            ? t("Системные уведомления включены для этого Mac и работают при закрытой вкладке.")
+            : t("Системные уведомления выключены для этого Mac.")
       );
     } catch (error) {
       notify(errorMessage(error), true);
@@ -341,6 +342,17 @@ export function createPanel(): Panel {
       clearTimeout(softwareTimer);
     }
   });
+
+  createEffect(on(locale, () => {
+    snapshotController?.abort();
+    snapshotController = null;
+    softwareController?.abort();
+    softwareController = null;
+    setNotice(null);
+    void refreshSnapshot();
+    void refreshSoftware();
+    void refreshNotifications();
+  }, { defer: true }));
 
   onMount(() => {
     void api('/api/session')

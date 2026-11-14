@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import {
   For,
   Show,
@@ -86,17 +87,17 @@ function SecurityState(props: PackageItemProps) {
       <Show when={status().kind === 'risk'}>
         <div class="software-risk-line">
           <span class="software-cvss">
-            <Show when={status().cvss} fallback="CVSS: нет данных">
-              {(cvss) => `Макс. CVSS ${cvss().score.toFixed(1)}/10`}
+            <Show when={status().cvss} fallback={t("CVSS: нет данных")}>
+              {(cvss) => t("Макс. CVSS {0}/10", {"0": cvss().score.toFixed(1)})}
             </Show>
           </span>
           <span class={`software-severity software-severity-${status().severity}`}>
-            {SEVERITY[status().severity]?.[0] || 'Серьёзность не указана'}
+            {t(SEVERITY[status().severity]?.[0] || "Серьёзность не указана")}
           </span>
         </div>
         <Show when={status().aged || status().failed}>
           <span class="software-cell-note software-warning">
-            {status().failed ? 'Проверка неполная' : 'Данные устарели'}
+            {status().failed ? t("Проверка неполная") : t("Данные устарели")}
           </span>
         </Show>
       </Show>
@@ -127,12 +128,12 @@ function PackageRow(props: PackageItemProps & PackageActions) {
           props.onOpen(item());
       }}
     >
-      <td data-label="Пакет" class="software-identity">
+      <td data-label={t("Пакет")} class="software-identity">
         <button
           type="button"
           class="software-name"
           data-focus-key={`package:${item().key}`}
-          aria-label={`Подробности ${nameOf(item())} ${item().version}`}
+          aria-label={t("Подробности {0} {1}", {"0": nameOf(item()), "1": item().version})}
           aria-haspopup="dialog"
           onClick={() => props.onOpen(item())}
         >
@@ -140,39 +141,39 @@ function PackageRow(props: PackageItemProps & PackageActions) {
         </button>
         <span class="software-cell-note">
           {item().project
-            ? `${item().ecosystem} · lock-файл`
+            ? t("{0} · lock-файл", {"0": item().ecosystem})
             : item().ecosystem === 'runtime'
-              ? 'Среда выполнения'
+              ? t("Среда выполнения")
               : item().ecosystem}
         </span>
       </td>
-      <td data-label="Используется в" class="software-usage">
+      <td data-label={t("Используется в")} class="software-usage">
         <For
           each={item().usage}
-          fallback={<span class="software-cell-note">Запуск не подтверждён</span>}
+          fallback={<span class="software-cell-note">{t("Запуск не подтверждён")}</span>}
         >
           {(project) => <ProjectLink project={project} onProject={props.onProject} />}
         </For>
         <Show when={item().project}>
-          <span class="software-cell-note">Указан в lock-файле</span>
+          <span class="software-cell-note">{t("Указан в lock-файле")}</span>
         </Show>
       </td>
-      <td data-label="Установлено / lock" class="software-installed">
+      <td data-label={t("Установлено / lock")} class="software-installed">
         <code>{item().version}</code>
         <Show when={item().used}>
-          <span class="software-cell-note software-live">Используется сейчас</span>
+          <span class="software-cell-note software-live">{t("Используется сейчас")}</span>
         </Show>
       </td>
-      <td data-label="Обновление" class="software-update">
+      <td data-label={t("Обновление")} class="software-update">
         <span class={update().available ? 'software-update-version' : 'software-cell-note'}>
-          {item().check ? update().primary : 'Не проверено'}
+          {item().check ? update().primary : t("Не проверено")}
         </span>
         <Show when={update().other}>
-          <span class="software-cell-note">Другая ветка: {update().other}</span>
+          <span class="software-cell-note">{t("Другая ветка: ")}{update().other}</span>
         </Show>
         <Show when={update().failed || update().aged}>
           <span class="software-cell-note software-warning">
-            {update().failed ? 'Ошибка проверки обновлений' : 'Проверка устарела'}
+            {update().failed ? t("Ошибка проверки обновлений") : t("Проверка устарела")}
           </span>
         </Show>
       </td>
@@ -191,7 +192,7 @@ function PackageTable(props: PackageTableProps) {
         <thead>
           <tr>
             <For each={['Пакет', 'Используется в', 'Установлено / lock', 'Обновление', 'CVE']}>
-              {(label) => <th scope="col">{label}</th>}
+              {(label) => <th scope="col">{t(label)}</th>}
             </For>
           </tr>
         </thead>
@@ -227,7 +228,7 @@ function Pagination(props: PaginationProps) {
       ref={root}
       class="software-pagination"
       role="group"
-      aria-label={props.size === PAGE ? 'Страницы основного списка' : 'Страницы других установок'}
+      aria-label={props.size === PAGE ? t("Страницы основного списка") : t("Страницы других установок")}
     >
       <button
         type="button"
@@ -236,10 +237,9 @@ function Pagination(props: PaginationProps) {
         disabled={!props.index}
         onClick={() => move(props.index - 1, 'previous')}
       >
-        Назад
-      </button>
+        {t("Назад")}</button>
       <span class="software-cell-note" role="status">
-        {props.index * props.size + 1}–{Math.min((props.index + 1) * props.size, props.total)} из{' '}
+        {props.index * props.size + 1}–{Math.min((props.index + 1) * props.size, props.total)} {t(" из")}{' '}
         {props.total}
       </span>
       <button
@@ -249,8 +249,7 @@ function Pagination(props: PaginationProps) {
         disabled={(props.index + 1) * props.size >= props.total}
         onClick={() => move(props.index + 1, 'next')}
       >
-        Далее
-      </button>
+        {t("Далее")}</button>
     </div>
   );
 }
@@ -274,10 +273,10 @@ function PackageDetails(props: PackageDetailsProps) {
       [
         'Тип',
         p.project
-          ? 'Версия из lock-файла; установка не подтверждена'
+          ? t("Версия из lock-файла; установка не подтверждена")
           : p.used
-            ? 'Используется работающим проектом'
-            : 'Другой установленный экземпляр',
+            ? t("Используется работающим проектом")
+            : t("Другой установленный экземпляр"),
       ],
       ['Источник установки', `${p.ecosystem} · ${p.source}`],
       ['Путь', p.location],
@@ -319,7 +318,7 @@ function PackageDetails(props: PackageDetailsProps) {
       <dialog
         ref={dialog}
         class="software-drawer"
-        aria-label={`Подробности ${nameOf(item())} ${item().version}`}
+        aria-label={t("Подробности {0} {1}", {"0": nameOf(item()), "1": item().version})}
         onClose={() => props.onClose()}
         onClick={(event) => {
           const box = dialog.getBoundingClientRect();
@@ -342,11 +341,10 @@ function PackageDetails(props: PackageDetailsProps) {
             ref={closeButton}
             type="button"
             class="button button-quiet"
-            aria-label="Закрыть подробности пакета"
+            aria-label={t("Закрыть подробности пакета")}
             onClick={() => props.onClose()}
           >
-            Закрыть
-          </button>
+            {t("Закрыть")}</button>
         </div>
         <div class="software-drawer-body">
           <SecurityState item={item} />
@@ -354,7 +352,7 @@ function PackageDetails(props: PackageDetailsProps) {
             <For each={facts()}>
               {([label, value]) => (
                 <div>
-                  <dt>{label}</dt>
+                  <dt>{t(label)}</dt>
                   <dd>{value}</dd>
                 </div>
               )}
@@ -379,27 +377,26 @@ function PackageDetails(props: PackageDetailsProps) {
             when={item().public === false || item().check?.security === 'skipped'}
             fallback={
               <>
-                <Show when={item().check?.updateError}>
-                  <p class="software-detail-warning">Обновления: {item().check?.updateError}</p>
+                <Show when={t(item().check?.updateError)}>
+                  <p class="software-detail-warning">{t("Обновления: ")}{t(item().check?.updateError)}</p>
                 </Show>
-                <Show when={item().check?.securityError}>
-                  <p class="software-detail-warning">CVE: {item().check?.securityError}</p>
+                <Show when={t(item().check?.securityError)}>
+                  <p class="software-detail-warning">CVE: {t(item().check?.securityError)}</p>
                 </Show>
               </>
             }
           >
             <p class="software-cell-note">
-              Публичный источник не подтверждён; имя и версия не отправлялись во внешние сервисы.
-            </p>
+              {t("Публичный источник не подтверждён; имя и версия не отправлялись во внешние сервисы.")}</p>
           </Show>
-          <h3>Совпадения с базой уязвимостей</h3>
+          <h3>{t("Совпадения с базой уязвимостей")}</h3>
           <For
             each={item().check?.advisories || []}
             fallback={
               <p class="software-cell-note">
                 {securityStatus(item()).kind === 'clear'
-                  ? 'Источник не вернул совпадений для этой версии.'
-                  : 'Полного результата CVE для этой версии пока нет.'}
+                  ? t("Источник не вернул совпадений для этой версии.")
+                  : t("Полного результата CVE для этой версии пока нет.")}
               </p>
             }
           >
@@ -417,10 +414,10 @@ function PackageDetails(props: PackageDetailsProps) {
                       {[...new Set([advisory.id, ...(advisory.aliases || [])])].join(' · ')}
                     </a>
                     <Badge tone={['critical', 'high'].includes(severity()) ? 'risk' : 'neutral'}>
-                      {SEVERITY[severity()]?.[0] || 'Серьёзность не указана'}
+                      {t(SEVERITY[severity()]?.[0] || "Серьёзность не указана")}
                     </Badge>
                     <Badge>
-                      <Show when={score()} fallback="CVSS: нет данных">
+                      <Show when={score()} fallback={t("CVSS: нет данных")}>
                         {(cvss) =>
                           `CVSS${cvss().version ? ' ' + cvss().version : ''}: ${cvss().score.toFixed(1)}/10`
                         }
@@ -430,16 +427,16 @@ function PackageDetails(props: PackageDetailsProps) {
                   <p>{advisory.summary}</p>
                   <p class="software-cell-note">
                     {advisory.fixed.length
-                      ? `Исправления по источнику: ${advisory.fixed.join(', ')}`
-                      : 'Источник не указал версию исправления.'}
+                      ? t("Исправления по источнику: {0}", {"0": advisory.fixed.join(', ')})
+                      : t("Источник не указал версию исправления.")}
                   </p>
                   <Show when={advisory.cvss}>
                     {(cvss) => (
                       <>
                         <p class="software-cell-note">
-                          {score() ? 'Источник балла' : 'Источник вектора'}: {cvss().source}
+                          {score() ? t("Источник балла") : t("Источник вектора")}: {cvss().source}
                           {cvss().cveId ? ` · ${cvss().cveId}` : ''}
-                          {cvss().calculated ? ' · базовый балл по вектору' : ''}
+                          {cvss().calculated ? t(" · базовый балл по вектору") : ''}
                         </p>
                         <Show when={cvss().vector}>
                           <p class="software-source-path">{cvss().vector}</p>
@@ -447,17 +444,15 @@ function PackageDetails(props: PackageDetailsProps) {
                       </>
                     )}
                   </Show>
-                  <Show when={advisory.cvssError}>
-                    <p class="software-detail-warning">{advisory.cvssError}</p>
+                  <Show when={t(advisory.cvssError)}>
+                    <p class="software-detail-warning">{t(advisory.cvssError)}</p>
                   </Show>
                 </article>
               );
             }}
           </For>
           <p class="software-footer-note">
-            Совпадение по версии требует проверки условий эксплуатации. Отсутствие совпадений не
-            доказывает безопасность.
-          </p>
+            {t("Совпадение по версии требует проверки условий эксплуатации. Отсутствие совпадений не доказывает безопасность.")}</p>
         </div>
       </dialog>
     </Portal>
@@ -538,10 +533,9 @@ export function Software(props: PanelProps) {
     <>
       <div class="software-heading">
         <div>
-          <h1>Версии и CVE</h1>
+          <h1>{t("Версии и CVE")}</h1>
           <p class="software-description">
-            Среды работающих проектов, доступные обновления и совпадения с базами уязвимостей.
-          </p>
+            {t("Среды работающих проектов, доступные обновления и совпадения с базами уязвимостей.")}</p>
         </div>
         <button
           type="button"
@@ -550,24 +544,24 @@ export function Software(props: PanelProps) {
           onClick={() => mutate('/api/software/refresh', 'POST', {})}
         >
           {panel.software()?.checking
-            ? 'Проверяем…'
+            ? t("Проверяем…")
             : panel.software()?.networkEnabled
-              ? 'Проверить сейчас'
-              : 'Обновить каталог'}
+              ? t("Проверить сейчас")
+              : t("Обновить каталог")}
         </button>
       </div>
-      <Show when={error() || panel.softwareError() || panel.software()?.error}>
+      <Show when={t(error() || panel.softwareError() || panel.software()?.error)}>
         <p class="notice notice-error" role="status">
-          {error() || panel.softwareError() || panel.software()?.error}
+          {t(error() || panel.softwareError() || panel.software()?.error)}
         </p>
       </Show>
       <Show
         when={panel.software()}
         fallback={
-          <p class="software-empty">Собираем версии. Данные появятся после первого сканирования.</p>
+          <p class="software-empty">{t("Собираем версии. Данные появятся после первого сканирования.")}</p>
         }
       >
-        <div class="software-attention" aria-label="Фильтры по сводке">
+        <div class="software-attention" aria-label={t("Фильтры по сводке")}>
           <For each={attentionFilters}>
             {(key) => (
               <button
@@ -588,10 +582,10 @@ export function Software(props: PanelProps) {
                 <span>
                   {
                     {
-                      'active-risk': 'Запущенные среды с CVE',
-                      'lock-risk': 'Зависимости с CVE из lock-файлов',
-                      update: 'Доступны обновления',
-                      unknown: 'Неполные проверки',
+                      get 'active-risk'() { return t("Запущенные среды с CVE"); },
+                      get 'lock-risk'() { return t("Зависимости с CVE из lock-файлов"); },
+                      get update() { return t("Доступны обновления"); },
+                      get unknown() { return t("Неполные проверки"); },
                     }[key]
                   }
                 </span>
@@ -602,26 +596,26 @@ export function Software(props: PanelProps) {
         <div class="software-meta">
           <span>
             {panel.route().scope === 'local'
-              ? 'Софт на Mac'
+              ? t("Софт на Mac")
               : panel.route().scope === 'all'
-                ? 'Весь каталог'
-                : project()?.name || 'Проект'}
-            {panel.route().query ? ` · поиск «${panel.route().query}»` : ''} · версий:{' '}
+                ? t("Весь каталог")
+                : project()?.name || t("Проект")}
+            {panel.route().query ? t(" · поиск «{0}»", {"0": panel.route().query}) : ''} {t(" · версий:")}{' '}
             {selection().counts.total}
           </span>
           <span>
-            Проверено по CVE: {selection().counts.checked} из {selection().counts.total}
+            {t("Проверено по CVE: ")}{selection().counts.checked} {t(" из ")}{selection().counts.total}
           </span>
           <span>
             {panel.software()?.checking
-              ? 'Проверка выполняется…'
-              : `Проверка: ${formatMoment(panel.software()?.checkedAt)}`}
+              ? t("Проверка выполняется…")
+              : t("Проверка: {0}", {"0": formatMoment(panel.software()?.checkedAt)})}
           </span>
         </div>
         <details class="software-settings">
           <summary>
-            Параметры проверки ·{' '}
-            {panel.software()?.networkEnabled ? 'раз в сутки' : 'сеть выключена'}
+            {t("Параметры проверки ·")}{' '}
+            {panel.software()?.networkEnabled ? t("раз в сутки") : t("сеть выключена")}
           </summary>
           <div class="software-settings-body">
             <label class="check-label">
@@ -633,24 +627,19 @@ export function Software(props: PanelProps) {
                   mutate('/api/software/network', 'PUT', { enabled: event.currentTarget.checked })
                 }
               />
-              <span>Проверять обновления и CVE раз в сутки</span>
+              <span>{t("Проверять обновления и CVE раз в сутки")}</span>
             </label>
             <p>
-              Публичным реестрам, OSV и NVD передаются только публичные имена и версии пакетов.
-              Обновления автоматически не устанавливаются.
-            </p>
+              {t("Публичным реестрам, OSV и NVD передаются только публичные имена и версии пакетов. Обновления автоматически не устанавливаются.")}</p>
             <p>
-              Локальный каталог: {formatMoment(panel.software()?.scannedAt)}. Проверки старше 48
-              часов помечаются как устаревшие. Совпадение CVE требует оценки условий эксплуатации;
-              отсутствие совпадений не доказывает безопасность.
-            </p>
+              {t("Локальный каталог: ")}{formatMoment(panel.software()?.scannedAt)}{t(". Проверки старше 48 часов помечаются как устаревшие. Совпадение CVE требует оценки условий эксплуатации; отсутствие совпадений не доказывает безопасность.")}</p>
           </div>
         </details>
         <div class="software-controls">
           <input
             type="search"
-            placeholder="Пакет, версия, проект или CVE"
-            aria-label="Найти пакет"
+            placeholder={t("Пакет, версия, проект или CVE")}
+            aria-label={t("Найти пакет")}
             value={panel.route().query}
             onInput={(event) =>
               panel.setRoute({ query: event.currentTarget.value }, { replace: true })
@@ -658,41 +647,40 @@ export function Software(props: PanelProps) {
           />
           <select
             ref={scopeSelect}
-            aria-label="Источник пакетов"
+            aria-label={t("Источник пакетов")}
             value={panel.route().scope}
             onChange={(event) => panel.setRoute({ scope: event.currentTarget.value })}
           >
-            <option value="local">Софт на Mac</option>
-            <option value="all">Весь каталог</option>
+            <option value="local">{t("Софт на Mac")}</option>
+            <option value="all">{t("Весь каталог")}</option>
             <For each={panel.software()?.projects}>
               {(p) => <option value={p.projectId}>{p.name}</option>}
             </For>
           </select>
           <select
-            aria-label="Состояние пакетов"
+            aria-label={t("Состояние пакетов")}
             value={panel.route().filter}
             onChange={(event) =>
               panel.setRoute({ filter: event.currentTarget.value as SoftwareFilter })
             }
           >
-            <For each={filters}>{([value, label]) => <option value={value}>{label}</option>}</For>
+            <For each={filters}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
           </select>
         </div>
         <div class="software-catalog-heading">
           <h2>
             {panel.route().scope === 'local'
-              ? 'Используются сейчас'
-              : 'Используемые среды и зависимости'}
+              ? t("Используются сейчас")
+              : t("Используемые среды и зависимости")}
           </h2>
-          <span class="software-cell-note">Версий: {selection().primary.length}</span>
+          <span class="software-cell-note">{t("Версий: ")}{selection().primary.length}</span>
           <Show when={panel.route().query || panel.route().filter !== 'all'}>
             <button
               type="button"
               class="button button-link"
               onClick={() => panel.setRoute({ query: '', filter: 'all' })}
             >
-              Сбросить фильтры
-            </button>
+              {t("Сбросить фильтры")}</button>
           </Show>
         </div>
         <Show
@@ -700,8 +688,8 @@ export function Software(props: PanelProps) {
           fallback={
             <p class="software-empty">
               {selection().other.length
-                ? 'Среди используемых версий совпадений с фильтром нет. Другие установки показаны ниже.'
-                : 'По выбранному фильтру версий нет. Измените поиск или состояние пакетов.'}
+                ? t("Среди используемых версий совпадений с фильтром нет. Другие установки показаны ниже.")
+                : t("По выбранному фильтру версий нет. Измените поиск или состояние пакетов.")}
             </p>
           }
         >
@@ -709,7 +697,7 @@ export function Software(props: PanelProps) {
             items={() =>
               selection().primary.slice(currentPage() * PAGE, (currentPage() + 1) * PAGE)
             }
-            label="Используемые версии и зависимости"
+            label={t("Используемые версии и зависимости")}
             onOpen={setSelected}
             onProject={projectSelect}
           />
@@ -729,9 +717,9 @@ export function Software(props: PanelProps) {
             onToggle={(event) => setOtherOpen(event.currentTarget.open)}
           >
             <summary>
-              <span>Другие установленные версии</span>
+              <span>{t("Другие установленные версии")}</span>
               <Badge>{selection().other.length}</Badge>
-              <span class="software-cell-note">Запуск не подтверждён</span>
+              <span class="software-cell-note">{t("Запуск не подтверждён")}</span>
             </summary>
             <For
               each={[...groups().keys()].slice(
@@ -761,14 +749,12 @@ export function Software(props: PanelProps) {
         </Show>
         <Show when={project()?.notes.length}>
           <details class="software-notes">
-            <summary>Покрытие и ограничения</summary>
-            <For each={project()?.notes}>{(note) => <p>{note}</p>}</For>
+            <summary>{t("Покрытие и ограничения")}</summary>
+            <For each={project()?.notes}>{(note) => <p>{t(note)}</p>}</For>
           </details>
         </Show>
         <p class="software-footer-note">
-          Версии из lock-файлов не подтверждают установку зависимостей. Нажмите на пакет, чтобы
-          увидеть источники, даты и описание CVE.
-        </p>
+          {t("Версии из lock-файлов не подтверждают установку зависимостей. Нажмите на пакет, чтобы увидеть источники, даты и описание CVE.")}</p>
       </Show>
       <Show when={selected()}>
         {(item) => (
@@ -798,14 +784,14 @@ function PackageFamily(props: PackageFamilyProps) {
     >
       <summary>
         <strong>{props.packages()[0] ? nameOf(props.packages()[0]) : ''}</strong>
-        <span class="software-cell-note">Версий: {props.packages().length}</span>
+        <span class="software-cell-note">{t("Версий: ")}{props.packages().length}</span>
         <Show when={risk()}>
-          <Badge tone="risk">CVE у {risk()}</Badge>
+          <Badge tone="risk">{t("CVE у ")}{risk()}</Badge>
         </Show>
       </summary>
       <PackageTable
         items={props.packages}
-        label={`Другие версии ${props.packages()[0] ? nameOf(props.packages()[0]) : ''}`}
+        label={t("Другие версии {0}", {"0": props.packages()[0] ? nameOf(props.packages()[0]) : ''})}
         onOpen={props.onOpen}
         onProject={props.onProject}
       />
@@ -823,7 +809,7 @@ function RequirementCell(props: {
       const version = fact.kind === 'minimum'
         ? `≥ ${fact.version}`
         : fact.kind === 'toolchain'
-          ? `Рекомендуется ${fact.version}`
+          ? t("Рекомендуется {0}", {"0": fact.version})
           : fact.version;
       if (!values.has(version)) values.set(version, []);
       values.get(version)!.push(fact);
@@ -831,10 +817,10 @@ function RequirementCell(props: {
     return values;
   });
   return (
-    <td data-label={{ local: 'Проект', ci: 'CI', deploy: 'Деплой' }[props.context]}>
+    <td data-label={{ get local() { return t("Проект"); }, ci: 'CI', get deploy() { return t("Деплой"); } }[props.context]}>
       <For
         each={[...groups().keys()]}
-        fallback={<span class="software-cell-note">Не указано</span>}
+        fallback={<span class="software-cell-note">{t("Не указано")}</span>}
       >
         {(version) => (
           <details class="software-fact">
@@ -856,8 +842,7 @@ function RequirementCell(props: {
                 .some((f) => f.results.includes(null))}
             >
               <p class="software-cell-note">
-                Условие не распознано полностью; автоматическое сравнение недоступно.
-              </p>
+                {t("Условие не распознано полностью; автоматическое сравнение недоступно.")}</p>
             </Show>
           </details>
         )}
@@ -886,21 +871,21 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
   return (
     <>
       <div class="software-catalog-heading">
-        <h2>Среда и версии</h2>
+        <h2>{t("Среда и версии")}</h2>
         <Show when={conflicts()}>
-          <Badge tone="warning">Расхождения: {conflicts()}</Badge>
+          <Badge tone="warning">{t("Расхождения: ")}{conflicts()}</Badge>
         </Show>
       </div>
       <Show
         when={project()}
         fallback={
-          <p class="software-cell-note">{panel.softwareError() || 'Версии ещё не собраны.'}</p>
+          <p class="software-cell-note">{t(panel.softwareError() || "Версии ещё не собраны.")}</p>
         }
       >
         <Show
           when={rows().length}
           fallback={
-            <p class="software-cell-note">Версии запуска и требования среды пока не распознаны.</p>
+            <p class="software-cell-note">{t("Версии запуска и требования среды пока не распознаны.")}</p>
           }
         >
           <div class="software-environment-scroll">
@@ -908,7 +893,7 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
               <thead>
                 <tr>
                   <For each={['Среда', 'Сейчас запущено', 'Проект', 'CI', 'Деплой']}>
-                    {(name) => <th scope="col">{name}</th>}
+                    {(name) => <th scope="col">{t(name)}</th>}
                   </For>
                 </tr>
               </thead>
@@ -923,40 +908,39 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
                       score = () => maxScore(risks().map((status) => status.cvss));
                     return (
                       <tr>
-                        <td data-label="Среда" class="software-env-runtime">
+                        <td data-label={t("Среда")} class="software-env-runtime">
                           <strong>{RUNTIMES[runtime] || runtime}</strong>
                           <Show
                             when={row().conflict}
                             fallback={
                               <Show when={row().unknown && row().live.length}>
                                 <span class="software-cell-note">
-                                  Часть условий не сравнивалась
-                                </span>
+                                  {t("Часть условий не сравнивалась")}</span>
                               </Show>
                             }
                           >
-                            <Badge tone="warning">Расхождение</Badge>
+                            <Badge tone="warning">{t("Расхождение")}</Badge>
                           </Show>
                           <Show when={risks().length}>
-                            <Badge tone="risk">Совпадения CVE</Badge>
+                            <Badge tone="risk">{t("Совпадения CVE")}</Badge>
                             <span class="software-cvss">
-                              <Show when={score()} fallback="CVSS: нет данных">
+                              <Show when={score()} fallback={t("CVSS: нет данных")}>
                                 {(cvss) => `CVSS ${cvss().score.toFixed(1)}/10`}
                               </Show>
                             </span>
                           </Show>
                         </td>
-                        <td data-label="Сейчас запущено">
+                        <td data-label={t("Сейчас запущено")}>
                           <For
                             each={row().live}
-                            fallback={<span class="software-cell-note">Не подтверждено</span>}
+                            fallback={<span class="software-cell-note">{t("Не подтверждено")}</span>}
                           >
                             {(p) => (
                               <>
                                 <button
                                   type="button"
                                   class="software-version-button"
-                                  aria-label={`Подробности ${nameOf(p)} ${p.version}`}
+                                  aria-label={t("Подробности {0} {1}", {"0": nameOf(p), "1": p.version})}
                                   aria-haspopup="dialog"
                                   onClick={() => setSelected(p)}
                                 >
@@ -996,11 +980,11 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
               panel.navigate('software', { scope: props.projectId(), query: '', filter: 'all' })
             }
           >
-            Зависимости: {packages().length}
+            {t("Зависимости: ")}{packages().length}
           </button>
           <Show when={packages().some((p) => p.check?.update === 'available')}>
             <Badge tone="warning">
-              Обновления: {packages().filter((p) => p.check?.update === 'available').length}
+              {t("Обновления: ")}{packages().filter((p) => p.check?.update === 'available').length}
             </Badge>
           </Show>
           <Show when={packages().some((p) => securityStatus(p).kind === 'risk')}>
@@ -1010,24 +994,18 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
           </Show>
           <Show when={packages().length}>
             <span class="software-cell-note">
-              Проверено: {packages().filter((p) => p.check?.securityAt).length}/{packages().length}
+              {t("Проверено: ")}{packages().filter((p) => p.check?.securityAt).length}/{packages().length}
             </span>
           </Show>
         </div>
         <details class="software-project-explanation">
-          <summary>Как сравниваются версии</summary>
+          <summary>{t("Как сравниваются версии")}</summary>
           <p>
-            Запуск определяется по исполняемому файлу и свежему снимку процессов. CI и деплой
-            показывают конфигурацию на диске; удалённый сервер не опрашивается. Подсветка означает
-            расхождение с распознанным условием, а не доказанную ошибку приложения. Переменные и
-            неизвестные выражения автоматически не сравниваются.
-          </p>
-          <For each={project()?.notes}>{(note) => <p>{note}</p>}</For>
+            {t("Запуск определяется по исполняемому файлу и свежему снимку процессов. CI и деплой показывают конфигурацию на диске; удалённый сервер не опрашивается. Подсветка означает расхождение с распознанным условием, а не доказанную ошибку приложения. Переменные и неизвестные выражения автоматически не сравниваются.")}</p>
+          <For each={project()?.notes}>{(note) => <p>{t(note)}</p>}</For>
           <p>
-            Каталог: {formatMoment(panel.software()?.scannedAt)}. Проверка CVE:{' '}
-            {formatMoment(panel.software()?.checkedAt)}. Версии lock-файла не подтверждают
-            установку.
-          </p>
+            {t("Каталог: ")}{formatMoment(panel.software()?.scannedAt)}{t(". Проверка CVE:")}{' '}
+            {formatMoment(panel.software()?.checkedAt)}{t(". Версии lock-файла не подтверждают установку.")}</p>
         </details>
       </Show>
       <Show when={selected()}>

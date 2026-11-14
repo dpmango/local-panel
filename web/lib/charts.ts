@@ -1,3 +1,4 @@
+import { t, localeTag } from "../i18n.ts";
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { History, HistoryPoint, Panel, Period, ResourcePeaks } from '../types.ts';
@@ -17,7 +18,7 @@ export type ResourceReading = Pick<HistoryPoint, ResourceMetric> & {
   observedAt: string;
   groups?: { main: Pick<HistoryPoint, ResourceMetric>; background: Pick<HistoryPoint, ResourceMetric> };
 };
-export const resourceGroupLabels = { main: 'Основные', background: 'Фоновые' } as const;
+export const resourceGroupLabels = { get main() { return t("Основные"); }, get background() { return t("Фоновые"); } } as const;
 export type ObservedPeaks = Partial<Pick<ResourcePeaks, ResourceMetric>>;
 export type RetainedPeaks = { projectId: string; peaks: ObservedPeaks };
 type Peak = ResourcePeaks['cpuPercent'];
@@ -63,7 +64,7 @@ export function createHistoryData(
         if (!controller.signal.aborted) setData(result);
       } catch (cause) {
         if (!controller.signal.aborted)
-          setError(errorMessage(cause, 'Не удалось загрузить историю.'));
+          setError(errorMessage(cause, t("Не удалось загрузить историю.")));
       } finally {
         running = false;
         if (!controller.signal.aborted) setLoading(false);
@@ -212,13 +213,13 @@ export function buildResourceChart(
             const at = start + (duration * index) / (ticks - 1);
             const label =
               duration > 24 * 60 * 60 * 1000
-                ? new Date(at).toLocaleDateString('ru-RU', {
-                    timeZone: 'Europe/Moscow',
+                ? new Date(at).toLocaleDateString(localeTag(), {
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                     day: '2-digit',
                     month: '2-digit',
                   })
-                : new Date(at).toLocaleTimeString('ru-RU', {
-                    timeZone: 'Europe/Moscow',
+                : new Date(at).toLocaleTimeString(localeTag(), {
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                     hour: '2-digit',
                     minute: '2-digit',
                   });

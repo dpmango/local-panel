@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>local.local-panel.server</string>
-  <key>ProgramArguments</key><array><string>/Users/admin/.bun/bin/bun</string><string>/Users/admin/projects/local-panel/src/server.ts</string></array>
-  <key>WorkingDirectory</key><string>/Users/admin/projects/local-panel</string>
+  <key>ProgramArguments</key><array><string>__BUN_PATH__</string><string>__PROJECT_PATH__/src/server.ts</string></array>
+  <key>WorkingDirectory</key><string>__PROJECT_PATH__</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>5</integer>
-  <key>StandardOutPath</key><string>/Users/admin/projects/local-panel/data/server.log</string>
-  <key>StandardErrorPath</key><string>/Users/admin/projects/local-panel/data/server.log</string>
+  <key>StandardOutPath</key><string>__PROJECT_PATH__/data/server.log</string>
+  <key>StandardErrorPath</key><string>__PROJECT_PATH__/data/server.log</string>
 </dict></plist>

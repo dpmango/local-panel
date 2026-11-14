@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { Accessor } from 'solid-js';
 import type {
   Snapshot,
@@ -150,6 +151,6 @@ export class ApiError extends Error {
   unknown = false;
 }
 
-export function errorMessage(error: unknown, fallback = 'Не удалось выполнить запрос.'): string {
+export function errorMessage(error: unknown, fallback = t("Не удалось выполнить запрос.")): string {
   return error instanceof Error ? error.message : fallback;
 }

@@ -11,6 +11,7 @@ import { HealthTracker } from './activity.ts';
 import { PanelError } from './errors.ts';
 import { SoftwareMonitor } from './software.ts';
 import { Notifications } from './notifications.ts';
+import { localizeResponse, requestLocale } from './i18n.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const SECURITY_HEADERS = {
@@ -82,6 +83,10 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
   const server = Bun.serve({
     hostname: '127.0.0.1', port, idleTimeout: 30,
     async fetch(request, server) {
+      const locale = requestLocale(request);
+      const json = (data: unknown, status = 200) => Response.json(localizeResponse(data, locale), {
+        status, headers: { ...SECURITY_HEADERS, 'Content-Language': locale, Vary: 'Accept-Language' },
+      });
       if (!allowedRequest(request, server.port)) return json({ error: 'Доступ разрешён только из локальной панели' }, 403);
       const url = new URL(request.url);
       if (stopping) return json({ error: 'Панель завершает работу' }, 503);
@@ -151,7 +156,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
       }
       if (url.pathname === '/api/events') {
         // Конечный SSE-ответ освобождает HTTP/1-слоты и сохраняет совместимость старых EventSource.
-        return new Response(`retry: ${monitor.snapshot.intervalMs}\nevent: snapshot\ndata: ${JSON.stringify(monitor.snapshot)}\n\n`, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
+        return new Response(`retry: ${monitor.snapshot.intervalMs}\nevent: snapshot\ndata: ${JSON.stringify(localizeResponse(monitor.snapshot, locale))}\n\n`, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
       }
       const staticFiles: Record<string, [string, string]> = {
         '/': ['../dist/index.html', 'text/html; charset=utf-8'], '/app.js': ['../dist/app.js', 'text/javascript; charset=utf-8'],

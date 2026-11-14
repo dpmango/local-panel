@@ -1,0 +1,27 @@
+[
+  {
+    "id": "example-app",
+    "name": "Example App",
+    "path": "/Users/your-name/projects/example-app",
+    "stack": [
+      "Bun",
+      "TypeScript"
+    ],
+    "services": [
+      {
+        "id": "web",
+        "name": "Web",
+        "kind": "web",
+        "runtime": "Bun",
+        "port": 3000,
+        "url": "http://127.0.0.1:3000/",
+        "probe": "http://127.0.0.1:3000/health",
+        "expected": "manual",
+        "control": false,
+        "logs": [
+          "logs/app.log"
+        ]
+      }
+    ]
+  }
+]
