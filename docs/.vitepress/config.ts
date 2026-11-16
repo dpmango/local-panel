@@ -4,6 +4,7 @@ export default defineConfig({
   title: 'Local Panel',
   description: 'A local macOS dashboard for development projects, processes, ports, and logs.',
   base: process.env.DOCS_BASE || '/',
+  vite: { envDir: false },
   locales: {
     root: {
       label: 'English', lang: 'en',

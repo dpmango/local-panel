@@ -53,3 +53,5 @@ bun run docs:preview
 ```
 
 Search builds locally without a hosted account. Build production docs after editing links/config. Other language contributions should include navigation and an honest coverage statement. See [publishing](./publishing.md).
+
+The documentation tool is pinned to VitePress `2.0.0-alpha.21` (prerelease), using the current Vite toolchain. Before changing it, check dependency advisories, rebuild the site, and verify search, language navigation, and the configured base path.

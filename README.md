@@ -6,6 +6,10 @@ Local Panel is a macOS dashboard for development projects, processes, TCP ports,
 
 [Get started](docs/guide/getting-started.md) · [User guide](docs/guide/interface.md) · [Русское руководство](docs/ru/guide.md) · [Contributing](CONTRIBUTING.md)
 
+![Local Panel overview with sample data](docs/public/preview.jpg)
+
+*Demo with sample data.*
+
 ## What you can do
 
 - Discover projects and background workers under `~/projects`, including processes without a listening port.
@@ -20,7 +24,7 @@ The interface supports English, Russian, Simplified Chinese, German, Spanish, Fr
 
 ## Quick start
 
-You need macOS, [Bun](https://bun.sh/), and Apple's Command Line Tools for the native helpers. The menu bar app requires macOS 13 or later. Linux and Windows are not supported: discovery and service management use macOS tools.
+You need macOS, [Bun](https://bun.sh/), [Node.js](https://nodejs.org/) 22.12+ for the build tools, and Apple's Command Line Tools for the native helpers. The menu bar app requires macOS 13 or later. Linux and Windows are not supported: discovery and service management use macOS tools.
 
 Clone or download this repository into `~/projects/local-panel`, then run:
 

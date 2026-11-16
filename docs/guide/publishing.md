@@ -17,9 +17,10 @@ The default `/` supports local preview or a custom domain. For project Pages at 
 
 ```sh
 DOCS_BASE=/REPOSITORY/ bun run docs:build
+DOCS_BASE=/REPOSITORY/ bun run docs:preview
 ```
 
-Replace the name with the actual repository; an account site uses `/`. No repository owner, active hosted release, or public URL is assumed.
+Use the same base for build and preview, then open `http://127.0.0.1:4173/REPOSITORY/`. Preview binds only to `127.0.0.1`; use `--port 4178` to choose another port. Replace the name with the actual repository; an account site uses `/`. No repository owner, active hosted release, or public URL is assumed.
 
 ## GitHub Pages
 
@@ -27,7 +28,7 @@ After publishing the repository, select **GitHub Actions** as the Pages source. 
 
 Do not publish `data/`, SQLite, project config, logs, helper apps, or process snapshots. Hosting documentation is separate from running Local Panel.
 
-The official [VitePress deployment guide](https://vitepress.dev/guide/deploy) covers supported hosts. Use features compatible with the installed version; upstream default docs may describe a prerelease.
+The official [VitePress deployment guide](https://vitepress.dev/guide/deploy) covers supported hosts. The project pins VitePress `2.0.0-alpha.21` because the stable 1.x line brings an older Vite/esbuild dependency chain. This is a prerelease documentation tool: keep its exact version and validate both build and search before upgrades.
 
 ## Release checklist
 
