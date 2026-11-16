@@ -65,7 +65,7 @@ Monitoring does not change processes. Controls require explicitly enabled, verif
 | Common problems | [Troubleshooting](docs/guide/troubleshooting.md) |
 | Code map, checks, translations, and docs | [Development](docs/guide/development.md) |
 
-Markdown documentation also builds as a searchable [VitePress](https://vitepress.dev/) site. See [hosting setup](docs/guide/publishing.md).
+Markdown documentation also builds as a searchable [Fumadocs](https://www.fumadocs.dev/) site with English and Russian navigation. Its static export needs no Next.js server. See [hosting setup](docs/guide/publishing.md).
 
 ## Limits
 

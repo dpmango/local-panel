@@ -2,5 +2,8 @@ data/
 .DS_Store
 node_modules/
 dist/
-docs/.vitepress/cache/
-docs/.vitepress/dist/
+docs-site/.next/
+docs-site/.source/
+docs-site/out/
+docs-site/next-env.d.ts
+docs-site/tsconfig.tsbuildinfo

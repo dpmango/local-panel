@@ -1,11 +1,9 @@
 import { realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
+import { basePath } from '../docs-site/base-path.mjs';
 
-const root = await realpath(resolve(import.meta.dir, '../docs/.vitepress/dist'));
-const base = process.env.DOCS_BASE || '/';
-if (!base.startsWith('/') || !base.endsWith('/') || base.includes('..') || /[?#\\]/.test(base)) {
-  throw new Error('DOCS_BASE must be an absolute URL path with a trailing slash');
-}
+const root = await realpath(resolve(import.meta.dir, '../docs-site/out'));
+const base = basePath + '/';
 const args = process.argv.slice(2);
 const port = args.length ? (args.length === 2 && args[0] === '--port' ? Number(args[1]) : NaN) : 4173;
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Usage: bun run docs:preview [--port 4173]');
@@ -21,7 +19,8 @@ const server = Bun.serve({
     let pathname: string;
     try { pathname = decodeURIComponent(url.pathname.slice(base.length)); }
     catch { return new Response('Invalid path', { status: 400 }); }
-    if (!pathname || pathname.endsWith('/')) pathname += 'index.html';
+    if (pathname.endsWith('/') && pathname !== '/') pathname = pathname.slice(0, -1);
+    if (!pathname) pathname = 'index.html';
     else if (!pathname.split('/').at(-1)!.includes('.')) pathname += '.html';
     const path = await realpath(resolve(root, pathname)).catch(() => null);
     if (!path || !path.startsWith(root + sep)) return new Response('Not found', { status: 404 });

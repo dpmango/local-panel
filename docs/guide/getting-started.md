@@ -6,6 +6,7 @@ Local Panel runs a Bun server and serves a built SolidJS interface. Normal use n
 
 - **macOS.** Discovery uses `ps`, `lsof`, and user `launchd`; other operating systems are not supported.
 - **Bun**, from the [official installation guide](https://bun.sh/docs/installation).
+- **Node.js 22.12+** for Vite and Next.js build commands; the panel server itself runs on Bun.
 - **Xcode Command Line Tools** or Xcode for Swift. Check `xcode-select -p`; install missing tools with `xcode-select --install`.
 - **macOS 13 or later** for the menu bar companion.
 
@@ -28,7 +29,7 @@ The build writes browser assets to `dist/` and native apps to `data/`. Do not ed
 
 ## First use
 
-1. Wait for the first snapshot in **Overview**, collected approximately every five seconds.
+1. Wait for the first snapshot in **Overview**, collected approximately every five seconds by default. Change the monitoring interval in **Settings** if needed.
 2. Run another development process under `~/projects`; discovery associates its working directory and ports with a project.
 3. Use **Settings** to add or edit components, expected states, checks, and log sources.
 4. Review **Versions & CVE**: public network checks start enabled. [See what is sent](./software.md#network-and-privacy) and disable them there if needed.

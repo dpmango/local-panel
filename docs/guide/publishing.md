@@ -1,6 +1,6 @@
 # Publishing documentation
 
-Markdown guides work directly in the repository. VitePress adds navigation, local search, English/Russian selection, and responsive static pages.
+Markdown guides work directly in the repository. Fumadocs adds navigation, local search, English/Russian selection, and responsive pages. Next.js exports the entire site at build time; hosting requires only static file serving.
 
 ## Build and preview
 
@@ -9,7 +9,9 @@ bun run docs:build
 bun run docs:preview
 ```
 
-Output is `docs/.vitepress/dist`. Verify links, search, and language navigation in the production preview.
+Output is `docs-site/out`. The build also runs `docs:check` to verify prerendered HTML, both languages, links, anchors, assets, and the static search index. Verify search and language navigation in the production preview.
+
+`docs:preview` runs the loopback-only Bun static file server, not `next start`. Search loads `search.json` and runs entirely in the browser. There are no runtime search API, external search account, or Next.js server requirements. Public documentation images remain in `docs/public/`.
 
 ## Public base path
 
@@ -24,11 +26,11 @@ Use the same base for build and preview, then open `http://127.0.0.1:4173/REPOSI
 
 ## GitHub Pages
 
-After publishing the repository, select **GitHub Actions** as the Pages source. A docs deployment builds with the correct base and uploads only `docs/.vitepress/dist` through GitHub Pages actions. Limit deployment permissions to the job and use the `github-pages` environment.
+After publishing the repository, configure a Pages workflow to run `bun install --frozen-lockfile`, build with the correct `DOCS_BASE`, and upload only `docs-site/out` with GitHub Pages actions. Select **GitHub Actions** as the Pages source, limit deployment permissions to the job, and use the `github-pages` environment. No deployment workflow or published site is configured by this migration.
 
 Do not publish `data/`, SQLite, project config, logs, helper apps, or process snapshots. Hosting documentation is separate from running Local Panel.
 
-The official [VitePress deployment guide](https://vitepress.dev/guide/deploy) covers supported hosts. The project pins VitePress `2.0.0-alpha.21` because the stable 1.x line brings an older Vite/esbuild dependency chain. This is a prerelease documentation tool: keep its exact version and validate both build and search before upgrades.
+The official [Fumadocs static build guide](https://www.fumadocs.dev/docs/next/deploying/static) describes the export mode. `docs-site/next.config.mjs` sets `output: 'export'`; search is exported during the build and uses a static client. Server-only features such as runtime authentication, middleware, and AI chat are not part of this static site. Keep the pinned stable dependencies in `docs-site/package.json` and validate builds before upgrades.
 
 ## Release checklist
 

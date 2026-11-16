@@ -3,6 +3,7 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
+  "workspaces": ["docs-site"],
   "scripts": {
     "start": "bun src/server.ts",
     "build": "bun run typecheck && vite build && bun run build:menu",
@@ -11,8 +12,9 @@
     "dev": "vite build --watch",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "docs:dev": "vitepress dev docs --host 127.0.0.1",
-    "docs:build": "vitepress build docs",
+    "docs:dev": "NEXT_TELEMETRY_DISABLED=1 bun run --cwd docs-site dev",
+    "docs:build": "bun scripts/build-docs.ts && bun run docs:check",
+    "docs:check": "bun scripts/check-docs.ts",
     "docs:preview": "bun scripts/preview-docs.ts"
   },
   "dependencies": {
@@ -21,8 +23,7 @@
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vite-plugin-solid": "^2.11.16",
-    "vitepress": "2.0.0-alpha.21"
+    "vite-plugin-solid": "^2.11.16"
   },
   "description": "A local macOS dashboard for development projects, processes, ports, and logs",
   "license": "MIT"

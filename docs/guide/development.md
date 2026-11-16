@@ -44,14 +44,15 @@ Update every supported catalog and preserve placeholders. Include visible text, 
 
 ## Documentation
 
-English lives under `docs/guide/`; Russian under `docs/ru/`. VitePress navigation, locale selection, and local search are configured in `docs/.vitepress/config.ts`.
+English lives under `docs/guide/`; Russian under `docs/ru/`, with shared Russian references in `docs/api.md` and `docs/outreach-worker-tasks.md`. The separate `docs-site/` Bun workspace uses Fumadocs/Next.js with its own React TypeScript configuration. The panel keeps SolidJS/Vite.
 
 ```sh
 bun run docs:dev
 bun run docs:build
+bun run docs:check
 bun run docs:preview
 ```
 
-Search builds locally without a hosted account. Build production docs after editing links/config. Other language contributions should include navigation and an honest coverage statement. See [publishing](./publishing.md).
+Production output is static HTML/CSS/JS in `docs-site/out/`, including a local search index. Preview serves these files with Bun; no Next.js server or hosted search account is needed. Search filters by the current documentation language. `docs:check` checks rendered HTML, language attributes, local links, anchors, assets, and the exported search index. The optional development command uses a Next.js development server only while editing.
 
-The documentation tool is pinned to VitePress `2.0.0-alpha.21` (prerelease), using the current Vite toolchain. Before changing it, check dependency advisories, rebuild the site, and verify search, language navigation, and the configured base path.
+Navigation is configured in `docs-site/lib/navigation.ts`, language detection in `docs-site/lib/source.ts`, and UI translations in `docs-site/components/provider.tsx`. Existing Markdown headings supply page titles; homepage frontmatter supplies the hero. Preserve these when editing. Other language contributions should include navigation and an honest coverage statement. Before dependency upgrades, verify both languages, browser search, and the configured base path. See [publishing](./publishing.md).
