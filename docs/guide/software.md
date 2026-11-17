@@ -1,31 +1,42 @@
-# Versions, updates, and CVE
+# Versions & CVE
+
+In the [demo workspace](./getting-started.md#try-the-demo), **Running runtimes with CVEs** shows Node.js used by Email Outreach. **Lockfile dependencies with CVEs** shows Next.js and Pillow. Expand **Other installed versions** to inspect PostgreSQL and NGINX as local installations with unconfirmed runtime usage.
+
+![CVE matches for Node.js, Next.js, Pillow, PostgreSQL, and NGINX, grouped by how each version was found](../public/showcase/versions.jpg)
 
 ## Catalog and evidence
 
-The catalog separates **currently used runtimes**, other local installations, and **lockfile versions**. Current use needs a fresh process snapshot. Lockfiles establish dependency resolutions, not installation or code reachability.
+| Source | What it proves |
+| --- | --- |
+| Fresh process and executable | Current runtime use |
+| Local installation | A version exists on this Mac |
+| Lockfile | Dependency resolution, not installation |
+| CI/deployment file | Configuration on disk, not a remote runtime |
 
-Local sources include Homebrew, Node/nvm, Python/pyenv/uv, Go, and the panel's Bun. Metadata scanning does not run project code or install packages.
+The panel reads metadata without installing packages or executing project code. Select a package for sources, paths, dates, severity, and fixes. Current-branch updates and new branches are separate.
 
-Project requirements separate the current executable, local config, CI, and Docker/deployment config. Recognized sources include package/runtime-version files, Python metadata, `go.mod`, GitHub Actions, Dockerfiles, and known deployment commands. Variables/matrices are not evaluated; a deployment config does not prove a remote version.
+Open the `postgresql@17` row to see the Homebrew installation path, CVSS score, the conditions under which the vulnerability applies, and the first fix for the 17.x branch. The demo pairs simulated installations and check dates with historical advisories.
 
-## Read the results
+Demo updates reflect public releases checked on November 18, 2026. The Update column shows the newest release in the installed branch first, with the registry's latest release underneath if it belongs to another branch. The CVE card keeps the first fix for the affected branch.
 
-Summary filters select running runtimes with CVEs, lockfile dependencies with CVEs, updates, and incomplete checks. Search names, versions, CVEs, and projects. Counters count versions with matches, not total vulnerabilities; the same version may count in several projects. Incomplete includes unsupported/error results and checks older than 48 hours.
-
-Select a package for paths, sources, timestamps, severity, and reported fixes. `Escape` closes its details and returns focus. Current-branch updates and new branches are separate; unavailable branch data is not proof of being up to date. Releases are not compatibility advice; the panel never updates packages automatically.
+![PostgreSQL advisory details showing the installation path, CVE, CVSS score, and a fix version](../public/showcase/advisory.jpg)
 
 ## Network and privacy
 
-**Online checks start enabled on a fresh database.** Disable them in Versions & CVE; the setting persists. They send **confirmed public package names and versions** to supported sources, not code, local paths, config, `.env`, credentials, or application data.
+**Online checks start enabled on a fresh database.** Disable them in Versions & CVE; the setting persists. Only confirmed public package names and versions are sent to supported registries and vulnerability sources.
 
-Private registries and dependencies without confirmed public identities are skipped. Local editable/directory packages are not public dependencies. Private npm/Bun configuration can suppress affected external lookups.
-
-Sources include npm, PyPI, Homebrew, official runtime releases, OSV, NVD, and supported official advisories. Coverage depends on provider availability and supported mappings. Disabling network interrupts the check queue but retains local inventory and saved results.
+Private/unconfirmed dependencies are skipped. Code, paths, config, secrets, and application data are not sent. Disabling network interrupts the queue but retains saved results.
 
 ## Schedule and coverage
 
-Local inventory refreshes about every five minutes; online checks normally run daily while the server runs, or on explicit refresh. Large catalogs can take many minutes due to provider latency/rate limits. Results save progressively; a failure does not erase earlier CVEs or the last-success timestamp.
+| Check | Schedule |
+| --- | --- |
+| Local inventory | About every 5 minutes |
+| Online updates/CVE | Daily, or explicit refresh |
+| Incomplete/stale indication | Errors, unsupported sources, or results older than 48 hours |
 
-Supported dependency sources include `package-lock.json`, text `bun.lock`, `uv.lock`, pinned `requirements*.txt`, and `go.sum`. Yarn/pnpm, binary `bun.lockb`, and arbitrary CI plugins are not silently marked covered. Lockfiles do not audit `node_modules` or virtual-environment contents.
+Incomplete package checks retry during local inventory runs without postponing the next full daily check. The full-check timestamp survives panel restarts; individual packages keep their own result timestamps.
 
-CVE details show source, available CVSS score/version/vector, and known fixes. Numeric zero differs from unknown. A match needs applicability review for macOS, exposed code paths, and distributor backports. No matches only describe the shown source/format/version/date coverage; they do not certify safety.
+Large checks may take minutes. Results save progressively; errors do not erase previous matches. Lockfiles supported: `package-lock.json`, text `bun.lock`, `uv.lock`, pinned `requirements*.txt`, and `go.sum`.
+
+A CVE match needs applicability review. No matches describe only the displayed coverage; they do not certify safety. Unknown scores remain unknown; zero is a valid score. The panel never updates packages automatically.

@@ -14,7 +14,7 @@ export default function StaticSearch(props: SharedProps) {
     <SearchDialogOverlay />
     <SearchDialogContent>
       <SearchDialogHeader><SearchDialogIcon /><SearchDialogInput /><SearchDialogClose /></SearchDialogHeader>
-      <SearchDialogList />
+      <SearchDialogList className="docs-search-results" />
     </SearchDialogContent>
   </SearchDialog>;
 }

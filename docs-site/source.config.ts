@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
 import { pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
+import { remarkDetails } from './lib/remark-details';
 
 export const docs = defineDocs({
   dir: '../docs',
   docs: {
-    files: ['**/*.md'],
+    files: ['index.md', 'api.md', 'worker-tasks.md', 'guide/**/*.md', 'ru/**/*.md'],
     schema: ({ path }) => pageSchema.extend({
       title: z.string().default(readFileSync(path, 'utf8').match(/^# (.+)$/m)?.[1] ?? 'Local Panel'),
       hero: z.object({
@@ -19,4 +20,4 @@ export const docs = defineDocs({
   },
 });
 
-export default defineConfig();
+export default defineConfig({ mdxOptions: { remarkPlugins: [remarkDetails] } });

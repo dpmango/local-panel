@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { basePath } from '../docs-site/base-path.mjs';
+import { alternatePage, pageLocale, pagePairs } from '../docs-site/lib/pages';
 
 const root = resolve(import.meta.dir, '../docs-site/out');
 const docs = resolve(import.meta.dir, '../docs');
@@ -10,7 +11,7 @@ const pages = new Map<string, { html: string; ids: Set<string> }>();
 
 async function markdownFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
-  const files = await Promise.all(entries.filter(entry => !entry.name.startsWith('.')).map(async entry => {
+  const files = await Promise.all(entries.filter(entry => !entry.name.startsWith('.') && !(directory === docs && entry.name === 'internal')).map(async entry => {
     const path = resolve(directory, entry.name);
     return entry.isDirectory() ? markdownFiles(path) : entry.name.endsWith('.md') ? [path] : [];
   }));
@@ -22,11 +23,28 @@ for (const file of await markdownFiles(docs)) {
   const url = `${basePath}/${path}`;
   const output = resolve(root, path ? `${path.replace(/\/$/, '')}.html` : 'index.html');
   const html = await readFile(output, 'utf8');
-  const lang = path.startsWith('ru') || ['api', 'outreach-worker-tasks'].includes(path) ? 'ru' : 'en';
+  const markdown = await readFile(file, 'utf8');
+  if (markdown.includes('<details>') && !html.includes('<details')) errors.push(`${url}: technical details were not rendered as disclosures`);
+  const lang = pageLocale(path.replace(/\/$/, '').split('/').filter(Boolean));
   if (!html.includes(`<html lang="${lang}"`)) errors.push(`${url}: wrong HTML language`);
   if (!html.includes('id="nd-page"') || (html.match(/<h1\b/g) ?? []).length !== 1) errors.push(`${url}: missing prerendered document or unique title`);
   pages.set(url.replace(/\/$/, '') || '/', { html, ids: new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])) });
 }
+
+const registered = new Set(pagePairs.flatMap(pair => [pair.en, pair.ru]));
+for (const pair of pagePairs) {
+  for (const locale of ['en', 'ru'] as const) {
+    const path = pair[locale];
+    if (!pages.has(`${basePath}/${path}`.replace(/\/$/, '') || '/')) errors.push(`Missing ${locale} translation: ${path}`);
+    const target = alternatePage(path.split('/').filter(Boolean), locale === 'en' ? 'ru' : 'en');
+    if (target !== '/' + pair[locale === 'en' ? 'ru' : 'en']) errors.push(`Wrong translation target: ${path}`);
+  }
+}
+for (const path of pages.keys()) {
+  const relativePath = path.slice(basePath.length).replace(/^\//, '');
+  if (!registered.has(relativePath)) errors.push(`Unpaired documentation page: ${relativePath}`);
+}
+if (pages.size !== registered.size) errors.push('Documentation languages must have matching page sets');
 
 for (const [path, page] of pages) {
   for (const match of page.html.matchAll(/<(?:a|link|script|img)\b[^>]*\b(?:href|src)="([^"]+)"/g)) {
@@ -48,5 +66,6 @@ for (const [path, page] of pages) {
 
 const index = JSON.parse(await readFile(resolve(root, 'search.json'), 'utf8'));
 if (index.type !== 'advanced' || index.i18n !== true) errors.push('Search must export an advanced index with locale filtering');
+if (await stat(resolve(root, 'internal')).catch(() => null)) errors.push('Internal documentation reached the public export');
 if (errors.length) throw new Error(errors.join('\n'));
 console.log(`Static documentation verified: ${pages.size} pages, rendered HTML, locales, links, anchors, assets and search index (${basePath || '/'}).`);

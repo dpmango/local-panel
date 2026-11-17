@@ -1,43 +1,35 @@
-# Monitoring and history
+# Monitoring
 
 ## Project discovery
 
-The panel examines current-user processes and TCP listeners. For working directories under `~/projects`, it finds the nearest Git root or supported manifest. Portless workers can also be components.
+The panel finds current-user processes under its [project folder](./getting-started.md#install-and-run), including workers without ports. It groups descendants and deduplicates PIDs; stopped discoveries remain in the catalog.
 
-Discovered entries remain after processes stop. Background processes with the same executable/working directory are grouped with stable IDs independent of PID. Descendants stay with their configured service; totals deduplicate PIDs.
+| Measurement | Schedule |
+| --- | --- |
+| CPU/RSS | Every monitoring pass: 1, 2, 5, 10, or 30 seconds; default 5 |
+| Process, port, cwd, LaunchAgent discovery | At most once per 10 seconds, on the next pass |
+| Visible log tail | Every 2 seconds |
+| Resource history | At most once per 30 seconds |
 
-Shells, editors, coding agents, MCP tools, and system utilities without ports are excluded. `~/projects/work/tasks` and descendants are excluded temporary task environments; similarly named neighbors are not. Explicit configured projects are kept. Processes under `~/projects/work` can be marked temporary. The panel observes its own resources too.
-
-Command arguments are used locally for classification and are not published in the catalog or HTTP DTOs.
-
-### Development tasks
-
-Common Bun/npm/pnpm/Yarn commands and known JavaScript/TypeScript, Python, Go, and Cargo tools are recognized as tests, lint, type checks, or builds. Wrappers/children of one purpose are grouped; separate categories stay distinct without double-counting. Arbitrary script names are not guessed. `tsc` without `--noEmit` is a build; classification does not read tsconfig. A short command can finish between five-second polls, and a running command does not prove success.
+The monitoring choice is saved and needs no restart. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
 
 ## Resources and charts
 
-CPU is `%CPU` from `ps`; memory sums process RSS. CPU can exceed 100% across cores/processes. Shared pages may count more than once, so RSS is not exact unique physical memory.
+- CPU uses `ps`; 100% means one core and totals can exceed it.
+- RAM sums RSS, which may count shared pages more than once.
+- The outer ring is CPU; the inner ring is RAM. A full ring represents one core or 1 GiB RSS. Numbers remain uncapped.
+- Stale or missing readings show dashes, not zeroes.
 
-The outer compact ring is CPU (full = one core/100%); the inner is RAM (full = 1 GiB RSS). Numbers can exceed the scales. Color accounts for the Mac's CPU count/memory. Stale values are blank rather than current zeroes.
-
-History samples every 30 seconds and retains 30 days. The 1/6/24-hour views use minute buckets; 7/30 days use hour buckets. Lines show averages, fills show peaks, and missing collection stays a gap. Main/background group maxima can occur at different times and need not sum to the total maximum. Old data without groups stays ungrouped.
-
-All-time CPU/RAM records are independent and updated on successful scans. Their timestamps can differ. Observation start is displayed; earlier data is not invented.
+History retains 30 days. Views of 1/6/24 hours use minute buckets; 7/30 days use hour buckets. Lines show averages, fills show peaks, and gaps remain visible. Group peaks need not sum to the overall peak. All-time records have independent timestamps.
 
 ## Health and activity
 
-HTTP checks use direct `127.0.0.1` HTTP URLs, a short timeout, and no redirects. A 401/403 response proves an answer but not authorization or complete application correctness.
+A new issue requires three bad observations spanning at least 10 seconds. After interrupted collection, a 15-second warmup avoids treating sleep as a fresh failure.
 
-Expected-running components need three bad observations for a new confirmed issue. After interrupted collection, a 15-second warmup avoids treating Mac sleep as a fresh outage. Existing issues survive restart.
+HTTP probes use direct loopback URLs without redirects. A response proves reachability, not business correctness. Heartbeats and success-log markers provide activity evidence; absent sources remain unknown.
 
-Optional JSON heartbeats indicate activity. A configured success-log marker identifies last completed work. Neither a heartbeat nor a process PID alone proves useful progress. Missing sources are labeled unknown.
-
-State-change events retain 24 hours. Configuration-action events have no retention limit; the UI selects a period up to 30 days.
+State events retain 24 hours; configuration actions have no retention limit.
 
 ## Worker metrics
 
-An optional adapter reads a compatible local runtime snapshot. It does not connect to the worker database or messaging sessions. This is a specific integration, not generic introspection of every queue library.
-
-It separates active attempts, ready jobs, and jobs waiting for conditions. Compare attempt duration, confirmed progress, planned pause, oldest ready job, and the independent task/queue timestamps. Heartbeats and lease renewal do not count as task progress. Ready waiting time is an estimate from observations rather than creation time; stale counts are unknown, not zero.
-
-The detailed [worker reference](../outreach-worker-tasks.md) is currently in Russian.
+Queue metrics require a compatible local runtime adapter. The panel does not inspect arbitrary queue libraries or connect to worker databases. See [worker metrics](./worker-tasks.md) for attempts, progress, readiness, and freshness.
