@@ -30,6 +30,10 @@ bun run start
 
 ![五个项目的概览，包含 CPU 和内存用量排名、健康检查异常、后台任务和 CVE 摘要](docs/public/showcase/dashboard.jpg)
 
+**macOS 菜单栏。** 查看 CPU 和内存用量，点击图标打开项目概览。[截图与说明](docs/guide/macos.md#menu-bar-companion) · [视频](docs/public/showcase/menu-bar.mp4)
+
+**AI。** 对比本地应用和命令行工具的 CPU、常驻内存和进程数，并查看 codeburn 的 Token 用量与 API 等效费用。[AI 页面与截图（英文）](docs/guide/interface.md#ai)
+
 **项目。** 查看 Email Outreach 的主要进程和后台进程、资源用量历史、运行时版本和健康检查结果。
 
 ![选中 Email Outreach 的项目页面，显示 CPU 和内存趋势、运行时版本及进程状态](docs/public/showcase/projects.jpg)
