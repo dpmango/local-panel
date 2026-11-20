@@ -1,6 +1,6 @@
 import type { Advisory, SoftwareCheck, SoftwareItem } from './software-types.ts';
 import { githubCvss, highestCvss, nodeCvss, nvdCvss, osvCvss } from './cvss.ts';
-import { compareSoftwareVersions, hasPackageBranchSource, PACKAGE_BRANCH_REVISION, versionBranch } from './software-versions.ts';
+import { compareSoftwareVersions, hasPackageBranchSource, hasUpdateSource, PACKAGE_BRANCH_REVISION, versionBranch } from './software-versions.ts';
 
 const HOSTS = new Set(['registry.npmjs.org', 'pypi.org', 'formulae.brew.sh', 'nodejs.org', 'go.dev', 'api.github.com', 'raw.githubusercontent.com', 'api.osv.dev', 'services.nvd.nist.gov']);
 const cache = new Map<string, Promise<any>>();
@@ -204,6 +204,7 @@ const CPE: Record<string, [string, string][]> = {
   "redis": [["redis","redis"]],
   "ruby": [["ruby-lang","ruby"]],
   "rust": [["rust-lang","rust"]],
+  "scrcpy": [["genymotion","scrcpy"]],
   "sdl3": [["libsdl","simple_directmedia_layer"]],
   "snappy": [["google","snappy"]],
   "speex": [["xiph","speex"]],
@@ -217,8 +218,12 @@ const CPE: Record<string, [string, string][]> = {
   "zeromq": [["zeromq","libzmq"]],
   "zstd": [["facebook","zstandard"]],
 };
-const GITHUB: Record<string, [string, string[]]> = { bun: ['oven-sh/bun', ['bun']], deno: ['denoland/deno', ['deno', 'denoland/deno']], 'jpeg-xl': ['libjxl/libjxl', ['libjxl']], libngtcp2: ['ngtcp2/ngtcp2', ['ngtcp2']], pyenv: ['pyenv/pyenv', ['pyenv']], simdutf: ['simdutf/simdutf', ['simdutf']], srt: ['Haivision/srt', ['haivision/srt']] };
-const HOMEBREW_OSV: Record<string, [string, string]> = { certifi: ['PyPI', 'certifi'], locust: ['PyPI', 'locust'], 'python-packaging': ['PyPI', 'packaging'], 'yt-dlp': ['PyPI', 'yt-dlp'], 'gemini-cli': ['npm', '@google/gemini-cli'], fastlane: ['RubyGems', 'fastlane'], cocoapods: ['RubyGems', 'cocoapods'], gh: ['Go', 'github.com/cli/cli/v2'], minikube: ['Go', 'k8s.io/minikube'], mkcert: ['Go', 'filippo.io/mkcert'], 'kubernetes-cli': ['Go', 'k8s.io/kubectl'], nushell: ['crates.io', 'nu'], rav1e: ['crates.io', 'rav1e'] };
+const GITHUB: Record<string, [string, string[]]> = { bun: ['oven-sh/bun', ['bun']], deno: ['denoland/deno', ['deno', 'denoland/deno']], 'jpeg-xl': ['libjxl/libjxl', ['libjxl']], libnghttp3: ['ngtcp2/nghttp3', ['nghttp3', 'libnghttp3', 'ngtcp2/nghttp3']], libngtcp2: ['ngtcp2/ngtcp2', ['ngtcp2']], pyenv: ['pyenv/pyenv', ['pyenv']], simdutf: ['simdutf/simdutf', ['simdutf']], srt: ['Haivision/srt', ['haivision/srt']] };
+const HOMEBREW_OSV: Record<string, [string, string]> = {
+  certifi: ['PyPI', 'certifi'], locust: ['PyPI', 'locust'], 'python-packaging': ['PyPI', 'packaging'], 'yt-dlp': ['PyPI', 'yt-dlp'], 'gemini-cli': ['npm', '@google/gemini-cli'], fastlane: ['RubyGems', 'fastlane'], cocoapods: ['RubyGems', 'cocoapods'], gh: ['Go', 'github.com/cli/cli/v2'], minikube: ['Go', 'k8s.io/minikube'], mkcert: ['Go', 'filippo.io/mkcert'], 'kubernetes-cli': ['Go', 'k8s.io/kubectl'], nushell: ['crates.io', 'nu'], rav1e: ['crates.io', 'rav1e'],
+  simdjson: ['GIT', 'https://github.com/simdjson/simdjson.git'],
+  'whisper.cpp': ['GIT', 'https://github.com/ggml-org/whisper.cpp.git'],
+};
 function githubSource(p: SoftwareItem) { return p.runtime === 'bun' ? GITHUB.bun : p.ecosystem === 'Homebrew' ? GITHUB[p.name] : undefined; }
 function cpeNames(p: SoftwareItem): string[] {
   if (p.ecosystem !== 'Homebrew' && p.runtime !== 'python' || githubSource(p)) return [];
@@ -228,12 +233,12 @@ function cpeNames(p: SoftwareItem): string[] {
 export function hasSecuritySource(p: SoftwareItem) { return Boolean(osvPackage(p) || githubSource(p) || p.runtime === 'node' || p.runtime === 'go' || cpeNames(p).length); }
 export function softwareCheckBudget(items: SoftwareItem[]) { return Math.max(360_000, new Set(items.filter(p => p.public).flatMap(cpeNames)).size * 10_000 + 120_000); }
 function osvPackage(p: SoftwareItem) {
-  if (['npm', 'PyPI', 'Go'].includes(p.ecosystem)) return { package: { name: p.name, ecosystem: p.ecosystem }, version: p.version };
+  if (['npm', 'PyPI', 'Go'].includes(p.ecosystem)) return { package: { name: p.name, ecosystem: p.ecosystem }, version: p.ecosystem === 'Go' ? `v${p.version}` : p.version };
   const mapped = p.ecosystem === 'Homebrew' ? HOMEBREW_OSV[p.name] : null;
   if (!mapped) return null;
   let version = p.version.split('_')[0]!;
   if (p.name === 'kubernetes-cli') { if (!version.startsWith('1.')) return null; version = version.replace(/^1\./, '0.'); }
-  return { package: { ecosystem: mapped[0], name: mapped[1] }, version: mapped[0] === 'Go' ? `v${version}` : version };
+  return { package: { ecosystem: mapped[0], name: mapped[1] }, version: ['Go', 'GIT'].includes(mapped[0]) ? `v${version}` : version };
 }
 async function nvdJson(url: string, signal: AbortSignal) {
   return cached(url, signal, () => {
@@ -320,7 +325,7 @@ export async function checkSoftware(items: SoftwareItem[], signal: AbortSignal, 
   const updateChecks = pool(values, async p => {
     const result = results.get(key(p))!;
     try {
-      if (!p.public) return;
+      if (!p.public || !hasUpdateSource(p)) return;
       if (signal.aborted) { result.updateError = 'Превышено время проверки'; return; }
       try { Object.assign(result, await latestVersions(p, signal)); result.updateAt = at; if (hasPackageBranchSource(p)) { result.branchAt = at; result.branchRevision = PACKAGE_BRANCH_REVISION; } const changed = newer(result.latest!, p.version); result.update = changed === null ? 'unknown' : changed ? 'available' : 'current'; }
       catch (e) { result.updateError = e instanceof Error ? e.message : 'Ошибка источника обновлений'; }

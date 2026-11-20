@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { item, parseFacts, parsePackages, readProjectFile } from '../src/software-inventory.ts';
+import { item, parseFacts, parseGoPackages, parsePackages, readProjectFile } from '../src/software-inventory.ts';
 import { githubAdvisories, checkSoftware, hasSecuritySource, nodeAdvisories, publicJson, softwareCheckBudget } from '../src/software-checks.ts';
 
 test('public and private copies at the same lock path retain independent check results', async () => {
@@ -111,6 +111,22 @@ test('inventory reads pinned transitive versions and excludes private, local and
   expect(parsePackages('uv.lock', '[[package]]\nname="public"\nversion="1.2.0"\nsource={registry="https://pypi.org/simple"}', 'uv.lock', false)[0]!.public).toBe(true);
   const npm = parsePackages('package-lock.json', JSON.stringify({ packages: { '': { version: '1.0.0' }, 'node_modules/foo': { version: '1.0.0', resolved: 'https://registry.npmjs.org/foo/-/foo-1.0.0.tgz' }, 'node_modules/bar': { version: '2.0.0', resolved: 'file:../bar' } } }), 'package-lock.json');
   expect(npm.map(p => p.public)).toEqual([true, false]);
+});
+
+test('Go modules require matching public archive checksums and stay inside the supported set', async () => {
+  const cache = await mkdtemp(join(tmpdir(), 'panel-go-sumdb-'));
+  const name = 'github.com/jackc/pgservicefile', version = '0.0.0-20240606120523-5a60cdf6a761';
+  const prefix = `${name} v${version}`, checksum = `${prefix} h1:archive`;
+  const outsideScope = 'github.com/outside-scope/module v1.0.0 h1:outside';
+  try {
+    await mkdir(join(cache, 'github.com/jackc'), { recursive: true });
+    await mkdir(join(cache, 'github.com/outside-scope'), { recursive: true });
+    await writeFile(join(cache, `${name}@v${version}`), `123\n${checksum}\n${prefix}/go.mod h1:manifest\n\n`);
+    await writeFile(join(cache, 'github.com/outside-scope/module@v1.0.0'), outsideScope);
+    const packages = await parseGoPackages([checksum, outsideScope, `${name} v1.0.0 h1:missing`].join('\n'), 'go.sum', cache);
+    expect(packages.map(p => [p.version, p.public])).toEqual([[version, true], ['1.0.0', false], ['1.0.0', false]]);
+    expect((await parseGoPackages(`${prefix} h1:foreign\n${prefix}/go.mod h1:manifest`, 'go.sum', cache))[0]!.public).toBe(false);
+  } finally { await rm(cache, { recursive: true, force: true }); }
 });
 
 test('version evidence distinguishes configured local, CI and deployment values without executing project code', () => {
@@ -286,13 +302,16 @@ test('expanded sources keep exact identities, publish partial progress and prese
       return Response.json({ vulnerabilities: cpe.includes(':c-ares:') ? [{ cve: { id: 'CVE-alias-fixture', metrics: { cvssMetricV31: [{ cvssData: { baseScore: 7.5, version: '3.1' } }] } } }] : [], totalResults: cpe.includes(':c-ares:') ? 1 : 0 });
     }
     if (url.endsWith('/querybatch')) return Response.json({ results: body.queries.map(() => ({})) });
+    if (url.includes('/ngtcp2/nghttp3/security-advisories')) return Response.json([{ ghsa_id: 'GHSA-nghttp3-fixture', vulnerabilities: [{ package: { name: 'nghttp3' }, vulnerable_version_range: '< 1.16.0', patched_versions: '1.16.0' }] }]);
     if (url.includes('/security-advisories')) return Response.json([{ ghsa_id: 'GHSA-deno-fixture', vulnerabilities: [{ package: { name: 'Deno' }, vulnerable_version_range: '<= 2.8.0', patched_versions: '2.8.1' }] }]);
     return Response.json({ versions: { stable: '99.0.0' } });
   }) as typeof fetch;
   const pkg = (name: string, version: string) => item({ name, version, ecosystem: 'Homebrew', runtime: null, location: '/private/' + name, source: 'receipt', public: true });
   const gh = pkg('gh', '2.86.0_1'), care = pkg('c-ares', '1.34.6'), pcre = pkg('pcre2', '10.49_1'), deno = pkg('deno', '2.7.14'), kubectl = pkg('kubernetes-cli', '1.33.0'), nu = pkg('nushell', '0.108.0'), unknown = pkg('ca-certificates', '2026-10-20');
+  const nghttp3 = pkg('libnghttp3', '1.15.0'), scrcpy = pkg('scrcpy', '5.0.1'), simdjson = pkg('simdjson', '5.1.1_1'), whisper = pkg('whisper.cpp', '1.9.5');
+  const go = item({ name: 'github.com/jackc/pgservicefile', version: '0.0.0-20240606120523-5a60cdf6a761', ecosystem: 'Go', runtime: null, location: 'go.sum', source: 'go.sum', public: true });
   try {
-    const pending = checkSoftware([care, pcre, deno, gh, kubectl, nu, unknown], new AbortController().signal, (ids, check) => { if (ids.includes(gh.id) && check.securityAt) ready(); }).then(result => { completed = true; return result; });
+    const pending = checkSoftware([care, pcre, deno, gh, kubectl, nu, unknown, nghttp3, scrcpy, simdjson, whisper, go], new AbortController().signal, (ids, check) => { if (ids.includes(gh.id) && check.securityAt) ready(); }).then(result => { completed = true; return result; });
     await progress;
     expect(completed).toBe(false);
     release();
@@ -300,13 +319,19 @@ test('expanded sources keep exact identities, publish partial progress and prese
     expect(results.get(care.id)).toMatchObject({ security: 'risk', securityAt: null, securityError: 'services.nvd.nist.gov: HTTP 503' });
     expect(results.get(care.id)!.advisories.length).toBe(1);
     expect(results.get(deno.id)).toMatchObject({ security: 'risk', securitySource: 'GitHub · denoland/deno' });
+    expect(results.get(nghttp3.id)).toMatchObject({ security: 'risk', securitySource: 'GitHub · ngtcp2/nghttp3' });
+    expect(results.get(go.id)).toMatchObject({ security: 'clear', updateAt: null, updateError: null, securitySource: 'OSV · Go/github.com/jackc/pgservicefile' });
     expect(results.get(unknown.id)!.security).toBe('unsupported');
     expect(hasSecuritySource(unknown)).toBe(false);
     expect(requests.map(r => decodeURIComponent(r.url)).some(url => url.includes('cpe:2.3:a:pcre:pcre2:10.49:'))).toBe(true);
+    expect(requests.some(r => new URL(r.url).searchParams.get('cpeName')?.startsWith('cpe:2.3:a:genymotion:scrcpy:5.0.1:'))).toBe(true);
     const queries = requests.filter(r => r.body).flatMap(r => r.body.queries);
     expect(queries).toContainEqual({ package: { ecosystem: 'Go', name: 'github.com/cli/cli/v2' }, version: 'v2.86.0' });
     expect(queries).toContainEqual({ package: { ecosystem: 'Go', name: 'k8s.io/kubectl' }, version: 'v0.33.0' });
     expect(queries).toContainEqual({ package: { ecosystem: 'crates.io', name: 'nu' }, version: '0.108.0' });
+    expect(queries).toContainEqual({ package: { ecosystem: 'Go', name: go.name }, version: `v${go.version}` });
+    expect(queries).toContainEqual({ package: { ecosystem: 'GIT', name: 'https://github.com/simdjson/simdjson.git' }, version: 'v5.1.1' });
+    expect(queries).toContainEqual({ package: { ecosystem: 'GIT', name: 'https://github.com/ggml-org/whisper.cpp.git' }, version: 'v1.9.5' });
     expect(JSON.stringify(requests)).not.toContain('/private/');
     const many = Array.from({ length: 50 }, (_, i) => pkg('libtiff', `4.7.${i}`));
     expect(softwareCheckBudget(many)).toBeGreaterThan(360_000);

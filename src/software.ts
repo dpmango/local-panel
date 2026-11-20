@@ -1,6 +1,6 @@
 import { inventory } from './software-inventory.ts';
 import { checkSoftware, hasSecuritySource, softwareCheckBudget } from './software-checks.ts';
-import { hasPackageBranchSource, PACKAGE_BRANCH_REVISION } from './software-versions.ts';
+import { hasPackageBranchSource, hasUpdateSource, PACKAGE_BRANCH_REVISION } from './software-versions.ts';
 import type { SoftwareCheck } from './software-types.ts';
 import type { Store } from './store.ts';
 import type { ProjectConfig, Snapshot } from './types.ts';
@@ -40,7 +40,13 @@ export class SoftwareMonitor {
     if (!this.report.networkEnabled) return;
     const items = [...this.report.local, ...this.report.projects.flatMap(p => p.packages)];
     const allDue = forceOnline || !this.report.checkedAt || Date.now() - Date.parse(this.report.checkedAt) >= CHECK_INTERVAL;
-    const targets = allDue ? items : items.filter(p => p.public && (!p.check?.updateAt || p.check.updateError || hasPackageBranchSource(p) && (!p.check.branchAt || p.check.branchRevision !== PACKAGE_BRANCH_REVISION) || hasSecuritySource(p) && (['unsupported', 'unknown'].includes(p.check.security) || p.check.securityError || p.check.advisories.some(a => a.cvssError))));
+    const targets = allDue ? items : items.filter(p => {
+      if (!p.public) return false;
+      const check = p.check;
+      return (hasUpdateSource(p) && (!check?.updateAt || check.updateError))
+        || (hasPackageBranchSource(p) && (!check?.branchAt || check.branchRevision !== PACKAGE_BRANCH_REVISION))
+        || (hasSecuritySource(p) && (!check?.securityAt || check.security === 'unsupported' || check.security === 'unknown' || check.securityError || check.advisories.some(a => a.cvssError)));
+    });
     if (!targets.length) return;
     this.abort = new AbortController();
     const budget = softwareCheckBudget(targets), signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(budget)]);
@@ -60,7 +66,7 @@ export class SoftwareMonitor {
     const checks = await checkSoftware(targets, signal, apply, !allDue);
     if (this.stopped) return;
     for (const [id, check] of checks) apply([id], check);
-    this.report.checkedAt = new Date().toISOString();
+    if (allDue) this.report.checkedAt = new Date().toISOString();
     if (signal.aborted) this.report.error = `Проверка прервана или превысила ${Math.ceil(budget / 60_000)} мин. Непроверенные пакеты отмечены явно.`;
   }
   async stop() { this.stopped = true; clearInterval(this.timer); this.abort.abort(); await this.work; }

@@ -1,5 +1,79 @@
 import { expect, test } from 'bun:test';
 
+test('permanent source failures do not postpone the daily full check, including after restart', async () => {
+  const source = new URL('../src/', import.meta.url).pathname;
+  const script = `
+    import { mock } from 'bun:test';
+    import assert from 'node:assert/strict';
+    import { Store } from ${JSON.stringify(source + 'store.ts')};
+    const NativeDate = Date, start = NativeDate.parse('2026-11-17T00:00:00Z');
+    let clock = start;
+    globalThis.Date = class extends NativeDate {
+      constructor(value) { super(value === undefined ? clock : value); }
+      static now() { return clock; }
+    };
+    const at = new Date().toISOString(), hour = 3600000;
+    const good = { at, updateAt: at, securityAt: at, security: 'clear', securityError: null, updateError: null, advisories: [] };
+    const packages = ['healthy', 'down'].map(id => ({ id, name: id, version: '24.22.2', ecosystem: 'runtime', runtime: 'node', public: true,
+      check: id === 'healthy' ? good : { ...good, security: 'risk', securityError: 'source unavailable', advisories: [{ id: 'CVE-previous' }] }
+    }));
+    packages.push({ ...packages[0], id: 'go-module', ecosystem: 'Go', runtime: null, check: undefined });
+    const calls = [];
+    mock.module(${JSON.stringify(source + 'software-inventory.ts')}, () => ({ inventory: async () => ({ local: packages.map(p => ({ ...p, check: undefined })), projects: [] }) }));
+    mock.module(${JSON.stringify(source + 'software-checks.ts')}, () => ({
+      hasSecuritySource: () => true, softwareCheckBudget: () => 10000,
+      checkSoftware: async (items, signal, publish, reuse) => {
+        calls.push({ at: clock, full: !reuse, ids: items.map(p => p.id) });
+        const now = new Date().toISOString();
+        return new Map(items.map(p => [p.id, { ...good, at: now, updateAt: p.ecosystem === 'Go' ? null : now,
+          security: p.id === 'down' ? 'unknown' : 'clear', securityAt: p.id === 'down' ? null : now,
+          securityError: p.id === 'down' ? 'source unavailable' : null
+        }]));
+      }
+    }));
+    const store = new Store(':memory:');
+    store.saveSoftwareState({ scannedAt: at, checkedAt: at, checking: false, networkEnabled: true, error: null, local: packages, projects: [] });
+    const { SoftwareMonitor } = await import(${JSON.stringify(source + 'software.ts')});
+    let finished;
+    const create = () => new SoftwareMonitor(store, () => ({ config: [], snapshot: { projects: [] } }), true, () => finished());
+    let monitor = create();
+    const scan = async (force = false) => {
+      const done = new Promise(resolve => finished = resolve);
+      monitor.refresh(force); await done;
+    };
+    try {
+      for (let tick = 1; tick <= 26 * 12; tick++) {
+        clock = start + tick * 5 * 60000;
+        if (tick === 12 * 12) { await monitor.stop(); monitor = create(); }
+        await scan();
+      }
+      const full = calls.filter(call => call.full);
+      assert.equal(full.length, 1);
+      assert.equal(full[0].at, start + 24 * hour);
+      assert.deepEqual(full[0].ids, ['healthy', 'down', 'go-module']);
+      assert.equal(calls.filter(call => !call.full).length, 311);
+      const partial = calls.filter(call => !call.full);
+      assert.deepEqual(partial[0].ids, ['down', 'go-module']);
+      assert.ok(partial.slice(1).every(call => call.ids.length === 1 && call.ids[0] === 'down'));
+      assert.equal(monitor.report.checkedAt, new Date(start + 24 * hour).toISOString());
+      assert.equal(store.getSoftwareState().checkedAt, monitor.report.checkedAt);
+      assert.equal(monitor.report.local[1].check.advisories[0].id, 'CVE-previous');
+      await scan(true);
+      const forcedAt = new Date().toISOString();
+      assert.equal(calls.at(-1).full, true);
+      assert.equal(monitor.report.checkedAt, forcedAt);
+      clock += 5 * 60000; await scan();
+      assert.equal(calls.at(-1).full, false);
+      assert.equal(monitor.report.checkedAt, forcedAt);
+      assert.equal(monitor.report.local[1].check.updateAt, new Date().toISOString());
+    } finally { await monitor.stop(); store.close(); globalThis.Date = NativeDate; }
+    console.log('ok');
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' });
+  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  expect({ stdout: stdout.trim(), stderr, code }).toEqual({ stdout: 'ok', stderr: '', code: 0 });
+});
+
 test('new sources resume within the daily cache, stream to every project and preserve earlier CVEs until completion', async () => {
   const source = new URL('../src/', import.meta.url).pathname;
   const script = `

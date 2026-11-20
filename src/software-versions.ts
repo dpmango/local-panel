@@ -31,3 +31,4 @@ export function compareSoftwareVersions(a: string, b: string): number | null {
 }
 
 export const hasPackageBranchSource = (p: Pick<SoftwareItem, 'ecosystem'>) => ['npm', 'PyPI', 'Homebrew'].includes(p.ecosystem);
+export const hasUpdateSource = (p: Pick<SoftwareItem, 'ecosystem'>) => p.ecosystem !== 'Go';

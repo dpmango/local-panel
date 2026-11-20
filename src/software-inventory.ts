@@ -1,12 +1,19 @@
 import { readdir, realpath, open, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { runCommand } from './system.ts';
 import type { ProjectConfig, Snapshot } from './types.ts';
 import type { ProjectSoftware, SoftwareItem, VersionFact } from './software-types.ts';
 
 const HOME = homedir();
+const GO_SUMDB_LOOKUP = resolve(process.env.GOMODCACHE || resolve(process.env.GOPATH?.split(delimiter)[0] || resolve(HOME, 'go'), 'pkg/mod'), 'cache/download/sumdb/sum.golang.org/lookup');
+const PUBLIC_GO_MODULES = new Set([
+  'github.com/davecgh/go-spew', 'github.com/gorilla/websocket', 'github.com/jackc/pgpassfile',
+  'github.com/jackc/pgservicefile', 'github.com/jackc/pgx/v5', 'github.com/jackc/puddle/v2',
+  'github.com/pmezard/go-difflib', 'github.com/stretchr/testify', 'golang.org/x/sync',
+  'golang.org/x/text', 'gopkg.in/yaml.v3',
+]);
 const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '.next', 'dist', 'build', 'data', 'logs', '.local', '.cache', '.codex', '.claude', 'vendor', 'work']);
 const MAX_FILE = 8 * 1024 * 1024;
 const exact = (v: unknown): v is string => typeof v === 'string' && /^\d+\.\d+(?:\.\d+)?(?:[a-zA-Z0-9.+_-]*)$/.test(v);
@@ -118,6 +125,17 @@ export function parsePackages(filename: string, text: string, location: string, 
   return [...new Map(found.map(p => [p.id, p])).values()];
 }
 
+export async function parseGoPackages(text: string, location: string, lookupRoot = GO_SUMDB_LOOKUP): Promise<SoftwareItem[]> {
+  const sums = new Set(text.split(/\r?\n/));
+  return Promise.all(parsePackages('go.sum', text, location).map(async p => {
+    if (!PUBLIC_GO_MODULES.has(p.name)) return p;
+    const identity = `${p.name} v${p.version} h1:`;
+    const record = await readProjectFile(lookupRoot, `${p.name}@v${p.version}`);
+    const confirmed = record?.split(/\r?\n/).some(line => line.startsWith(identity) && line.length > identity.length && sums.has(line));
+    return confirmed ? item({ ...p, public: true }) : p;
+  }));
+}
+
 export function parseFacts(filename: string, text: string): VersionFact[] {
   const result: VersionFact[] = [];
   const context = filename.includes('.github/') || filename.includes('gitlab-ci') ? 'ci' : /Dockerfile|deploy|ecosystem|\.ya?ml$/.test(filename) ? 'deploy' : 'local';
@@ -161,8 +179,9 @@ async function projectInventory(project: ProjectConfig): Promise<ProjectSoftware
       try {
         result.facts.push(...parseFacts(path, text));
         const dir = dirname(path);
-        const customRegistry = await customNpmRegistry(project.path, dir);
-        result.packages.push(...parsePackages(entry.name, text, path, !customRegistry));
+        const packages = entry.name === 'go.sum' ? await parseGoPackages(text, path)
+          : parsePackages(entry.name, text, path, !await customNpmRegistry(project.path, dir));
+        result.packages.push(...packages);
         if (entry.name === 'package.json') {
           const p = JSON.parse(text), dependencies = { ...p.dependencies, ...p.devDependencies };
           for (const [name, requirement] of Object.entries(dependencies)) for (const dep of result.packages.filter(v => dirname(v.location) === dir && v.name === name)) dep.requirement = String(requirement);
