@@ -5,6 +5,10 @@ export type Expected = 'running' | 'stopped' | 'manual';
 export type Issue = { id: string; projectId: string; serviceId: string; level: 'warning' | 'error'; message: string; since: string };
 export type NotificationState = { enabled: boolean; lastSubmittedAt: string | null; error: string | null };
 export type NotificationReport = NotificationState & { available: boolean };
+export const MONITORING_INTERVALS = [1000, 2000, 5000, 10000, 30000] as const;
+export const DEFAULT_MONITORING_INTERVAL_MS = 5000;
+export type MonitoringInterval = typeof MONITORING_INTERVALS[number];
+export type MonitoringSettings = { intervalMs: MonitoringInterval };
 export type Activity = { state: 'ok' | 'stale' | 'unknown' | 'not-configured'; heartbeatAt: string | null; lastSuccessAt: string | null; detail: string };
 export type ActivityConfig = { heartbeat?: string; heartbeatField?: string; maxAgeSeconds?: number; successLog?: string; successContains?: string };
 export type WorkerTask = { id: string; kind: string; attempt: number; startedAt: string | null; durationSeconds: number | null; lastProgressAt: string | null; progressAgeSeconds: number | null; progressKind: 'started' | 'rpc_complete' | 'finished' | null; pause: { reason: string; until: string; remainingSeconds: number } | null };
@@ -15,17 +19,24 @@ export type WorkerTasks = {
 };
 export type Service = {
   id: string; name: string; kind: string; runtime: string;
+  customName?: boolean;
   status: 'responding' | 'listening' | 'running' | 'stopped' | 'unavailable' | 'unknown';
   pids: number[]; endpoints: Endpoint[]; cpuPercent: number; memoryBytes: number;
   uptime: string | null; url: string | null; probe: Probe | null; logs: LogSource[];
   expected?: Expected; activity?: Activity; issues?: Issue[]; workerTasks?: WorkerTasks;
   control?: { available: boolean; label: string | null; reason: string | null };
 };
+export type ComposeContainer = {
+  id: string; name: string; composeProject: string; service: string;
+  state: 'running' | 'paused' | 'restarting' | 'stopped' | 'unknown';
+  health: 'healthy' | 'unhealthy' | 'starting' | null;
+  publishedTcp: string[];
+};
 export type Project = {
   id: string; name: string; path: string; stack: string[];
   source: 'configured' | 'discovered'; temporary: boolean;
   status: 'running' | 'partial' | 'stopped' | 'unknown';
-  cpuPercent: number; memoryBytes: number; services: Service[];
+  cpuPercent: number; memoryBytes: number; services: Service[]; containers?: ComposeContainer[];
   favorite?: boolean; hidden?: boolean; archived?: boolean; group?: string; quiet?: boolean; issues?: Issue[]; lastSeenAt?: string | null;
 };
 export type Port = Endpoint & {
@@ -33,14 +44,58 @@ export type Port = Endpoint & {
   projectId: string | null; projectName: string | null; serviceId: string | null;
   category: 'project' | 'infrastructure' | 'system'; temporary: boolean;
 };
+export type AiProcessGroup = {
+  id: 'browser' | 'mcp' | 'repl' | 'core';
+  processCount: number; cpuPercent: number; memoryBytes: number;
+};
+export type ChatGPTProcessGroup = Omit<AiProcessGroup, 'id'> & { id: 'browser' | 'mcp' | 'repl' | 'codex' };
+export const AI_TOOLS = {
+  chatgpt: 'ChatGPT / Codex', deepseek: 'DeepSeek Harness', claude: 'Claude', gemini: 'Gemini', grok: 'Grok',
+  opencode: 'OpenCode', ollama: 'Ollama', lmstudio: 'LM Studio', llama: 'llama.cpp',
+  aider: 'Aider', vllm: 'vLLM',
+} as const;
+export type AiToolId = keyof typeof AI_TOOLS;
+export type AiToolUsage = {
+  id: AiToolId;
+  groups: AiProcessGroup[];
+};
+export const AI_USAGE_PERIODS = ['week', 'month', 'quarter', 'year'] as const;
+export type AiUsagePeriodKey = (typeof AI_USAGE_PERIODS)[number];
+export const AI_USAGE_PERIOD_DAYS: Record<AiUsagePeriodKey, number> = { week: 7, month: 30, quarter: 90, year: 365 };
+export type AiUsageTokens = { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+export type AiUsageTool = { id: string; name: string; tokens: number; costUSD: number; savingsUSD: number; calls: number };
+export type AiUsageModel = { id: string; name: string; tokens: number; costUSD: number; calls: number };
+export type AiUsageDay = { date: string; tokens: number; costUSD: number; calls: number };
+export type AiUsagePeriod = {
+  tokens: AiUsageTokens; costUSD: number; savingsUSD: number; calls: number;
+  tools: AiUsageTool[];
+  models: AiUsageModel[];
+};
+export type AiUsageErrorCode = 'unavailable' | 'failed' | 'timeout' | null;
+export type AiUsageReport = {
+  status: 'loading' | 'ready' | 'unavailable' | 'error';
+  refreshing: boolean;
+  source: 'codeburn';
+  version: string | null;
+  refreshedAt: string | null;
+  outdated: boolean;
+  errorCode: AiUsageErrorCode;
+  period: AiUsagePeriodKey;
+  usage: AiUsagePeriod | null;
+  today: AiUsagePeriod | null;
+  daily: AiUsageDay[];
+};
 export type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
+  chatgpt?: ChatGPTProcessGroup[];
+  aiTools?: AiToolUsage[];
   issues?: Issue[]; resumedAt?: string | null; historySince?: string | null; projectOrder?: string[];
 };
 export type ServiceConfig = {
   id: string; name: string; kind: string; runtime: string;
+  customName?: boolean;
   launchd?: string; port?: number; url?: string; probe?: string; logs?: string[];
   expected?: Expected; control?: boolean; activity?: ActivityConfig;
 };
@@ -49,6 +104,13 @@ export type ProjectConfig = {
   source?: 'configured' | 'discovered'; favorite?: boolean; hidden?: boolean; archived?: boolean; group?: string; quiet?: boolean;
 };
 export type Registry = { revision: number; projects: ProjectConfig[]; projectOrder: string[] };
+export type SetupRole = 'web' | 'api' | 'worker';
+export type SetupSuggestion = {
+  serviceId: string;
+  role?: { kind: SetupRole; manifest?: string; source?: string };
+  probe?: { url: string; source: string; status: number };
+  heartbeat?: { path: string; field: string; at: string };
+};
 export type PanelEvent = { id: number; at: string; projectId: string | null; serviceId: string | null; kind: string; level: 'info' | 'warning' | 'error'; message: string };
 export type ResourcePeaks = { since: string; cpuPercent: { value: number; at: string }; memoryBytes: { value: number; at: string } };
 export type ResourceValues = { cpuPercent: number; memoryBytes: number; maxCpuPercent: number; maxMemoryBytes: number };
