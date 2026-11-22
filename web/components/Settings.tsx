@@ -4,8 +4,10 @@ import type { Accessor, JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { Icon } from './ui.tsx';
+import { SelectControl } from './SelectControl.tsx';
 import type { PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
-import { ApiError, errorMessage } from '../types.ts';
+import type { SetupRole, SetupSuggestion } from '../../src/types.ts';
+import { ApiError, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
 
 type FieldProps = {
   label: string;
@@ -35,6 +37,7 @@ type CheckProps = {
 };
 type ServiceDraft = {
   _key: number;
+  customName?: boolean;
   id: string;
   name: string;
   kind: string;
@@ -73,6 +76,7 @@ type ServiceEditorProps = {
 };
 
 const slugPattern = '[a-z0-9][a-z0-9-]*';
+const discoveredNames: Record<SetupRole, string> = { web: 'Frontend', api: 'Backend', worker: 'Worker' };
 const lines = (value: string) =>
   String(value || '')
     .split('\n')
@@ -137,6 +141,7 @@ function Check(props: CheckProps) {
 function serviceDraft(config: Partial<ServiceConfig> = {}): ServiceDraft {
   return {
     _key: ++serviceKey,
+    customName: config.customName,
     id: config.id || '',
     name: config.name || '',
     kind: config.kind || '',
@@ -160,175 +165,225 @@ function serviceDraft(config: Partial<ServiceConfig> = {}): ServiceDraft {
 function ServiceEditor(props: ServiceEditorProps) {
   const field = <Key extends keyof ServiceDraft>(name: Key): ServiceDraft[Key] =>
     props.service()[name];
+  const initiallyOpen = !field('id');
+  const hasConnection = Boolean(field('port') || field('url') || field('probe'));
+  const hasLaunchAgent = Boolean(field('launchd') || field('control'));
+  const expectedLabel = () => field('expected') === 'running'
+    ? t("Должен работать")
+    : field('expected') === 'stopped' ? t("Должен быть выключен") : t("Ручной режим");
   return (
-    <details class="service-editor" open>
-      <summary class="service-editor-summary">{field('name') || t("Новый компонент")}</summary>
-      <div class="service-editor-grid">
-        <Field
-          label={t("Название")}
-          name="name"
-          value={field('name')}
-          onInput={(value) => props.onChange('name', value)}
+    <details class="service-editor" open={initiallyOpen}>
+      <summary class="service-editor-summary">
+        <span class="service-editor-name">{field('name') || t("Новый компонент")}</span>
+        <span class="service-editor-meta">
+          <Show when={field('runtime')}><span>{field('runtime')}</span></Show>
+          <Show when={field('port')}><span>:{field('port')}</span></Show>
+          <span>{expectedLabel()}</span>
+        </span>
+      </summary>
+      <div class="service-editor-body">
+        <fieldset class="service-editor-section">
+          <legend>{t("Основные данные")}</legend>
+          <div class="service-editor-grid">
+            <Field
+              label={t("Название")}
+              name="name"
+              value={field('name')}
+              onInput={(value) => props.onChange('name', value)}
+              disabled={props.pending()}
+              required
+              placeholder={t("Веб-приложение")}
+            />
+            <Field
+              label={t("ID компонента")}
+              name="id"
+              value={field('id')}
+              onInput={(value) => props.onChange('id', value)}
+              disabled={props.pending()}
+              required
+              pattern={slugPattern}
+              placeholder="web"
+            />
+            <Field
+              label={t("Назначение")}
+              name="kind"
+              value={field('kind')}
+              onInput={(value) => props.onChange('kind', value)}
+              disabled={props.pending()}
+              required
+              placeholder="web, api, worker, database"
+            />
+            <Field
+              label={t("Среда выполнения")}
+              name="runtime"
+              value={field('runtime')}
+              onInput={(value) => props.onChange('runtime', value)}
+              disabled={props.pending()}
+              required
+              placeholder="Bun, Python, PostgreSQL"
+            />
+          </div>
+        </fieldset>
+        <details class="service-options" open={hasConnection}>
+          <summary>
+            <span>{t("Подключение")}</span>
+            <span class="service-options-note">{field('port') ? `:${field('port')}` : field('url') || field('probe') || t("Не настроено")}</span>
+          </summary>
+          <div class="service-editor-grid service-connection-grid">
+            <Field
+              label={t("TCP-порт")}
+              name="port"
+              type="number"
+              min="1"
+              max="65535"
+              value={field('port')}
+              onInput={(value) => props.onChange('port', value)}
+              disabled={props.pending()}
+              placeholder="3000"
+            />
+            <Field
+              label={t("Адрес приложения")}
+              name="url"
+              type="url"
+              value={field('url')}
+              onInput={(value) => props.onChange('url', value)}
+              disabled={props.pending()}
+              placeholder="http://127.0.0.1:3000"
+            />
+            <Field
+              label={t("Адрес HTTP-проверки")}
+              name="probe"
+              type="url"
+              value={field('probe')}
+              onInput={(value) => props.onChange('probe', value)}
+              disabled={props.pending()}
+              placeholder="http://127.0.0.1:3000/health"
+              wide
+            />
+          </div>
+        </details>
+        <details class="service-options" open={hasLaunchAgent}>
+          <summary>
+            <span>{t("Запуск и управление")}</span>
+            <span class="service-options-note">{expectedLabel()}</span>
+          </summary>
+          <div class="service-editor-grid">
+            <Field
+              label="LaunchAgent"
+              name="launchd"
+              value={field('launchd')}
+              onInput={(value) => props.onChange('launchd', value)}
+              disabled={props.pending()}
+              placeholder="com.my-project.server"
+            />
+            <div class="form-field">
+              <span class="field-label">{t("Ожидаемое состояние")}</span>
+              <SelectControl
+                name="expected"
+                label={t("Ожидаемое состояние")}
+                value={field('expected')}
+                disabled={props.pending()}
+                onChange={(value) => props.onChange('expected', value as ServiceDraft['expected'])}
+                options={[
+                  { value: 'running', label: t("Должен работать") },
+                  { value: 'stopped', label: t("Должен быть выключен") },
+                  { value: 'manual', label: t("Ручной режим") },
+                ]}
+              />
+            </div>
+            <Check
+              label={t("Разрешить управление этим LaunchAgent")}
+              name="control"
+              checked={field('control')}
+              onChange={(value) => props.onChange('control', value)}
+              disabled={props.pending()}
+              class="settings-check form-field-wide"
+            />
+          </div>
+        </details>
+        <details class="service-options">
+          <summary>
+            <span>{t("Файлы логов")}</span>
+            <span class="service-options-note">{field('logs').trim() ? t("Файлов: {0}", { '0': lines(field('logs')).length }) : t("Не настроено")}</span>
+          </summary>
+          <div class="service-editor-grid">
+            <Field
+              label={t("Файлы логов")}
+              name="logs"
+              value={field('logs')}
+              onInput={(value) => props.onChange('logs', value)}
+              disabled={props.pending()}
+              multiline
+              wide
+              rows={2}
+              placeholder={'data/server.log\n.local/logs/worker.log'}
+              hint={t("По одному пути в строке, относительно папки проекта.")}
+            />
+          </div>
+        </details>
+        <details class="service-options">
+          <summary>
+            <span>{t("Активность фонового процесса")}</span>
+            <span class="service-options-note">{field('heartbeat') || field('heartbeatField') || field('maxAgeSeconds') || field('successLog') || field('successContains') ? t("Настроено") : t("Не настроено")}</span>
+          </summary>
+          <div class="service-editor-grid">
+            <Field
+              label={t("Файл heartbeat")}
+              name="heartbeat"
+              value={field('heartbeat')}
+              onInput={(value) => props.onChange('heartbeat', value)}
+              disabled={props.pending()}
+              placeholder=".local/worker.health.json"
+              hint={t("Относительный путь; допускается один * в имени файла.")}
+              wide
+            />
+            <Field
+              label={t("Поле времени heartbeat")}
+              name="heartbeatField"
+              value={field('heartbeatField')}
+              onInput={(value) => props.onChange('heartbeatField', value)}
+              disabled={props.pending()}
+              placeholder="updated_at"
+            />
+            <Field
+              label={t("Допустимый возраст, секунд")}
+              name="maxAgeSeconds"
+              type="number"
+              min="1"
+              value={field('maxAgeSeconds')}
+              onInput={(value) => props.onChange('maxAgeSeconds', value)}
+              disabled={props.pending()}
+              placeholder="120"
+            />
+            <Field
+              label={t("Лог успешных действий")}
+              name="successLog"
+              value={field('successLog')}
+              onInput={(value) => props.onChange('successLog', value)}
+              disabled={props.pending()}
+              placeholder=".local/logs/worker.log"
+              wide
+            />
+            <Field
+              label={t("Фраза успешного действия")}
+              name="successContains"
+              value={field('successContains')}
+              onInput={(value) => props.onChange('successContains', value)}
+              disabled={props.pending()}
+              wide
+              placeholder="Job completed"
+              hint={t("Время последнего успеха берётся из достоверного timestamp записи.")}
+            />
+          </div>
+        </details>
+        <button
+          type="button"
+          class="button button-quiet remove-service"
           disabled={props.pending()}
-          required
-          placeholder={t("Веб-приложение")}
-        />
-        <Field
-          label={t("ID компонента")}
-          name="id"
-          value={field('id')}
-          onInput={(value) => props.onChange('id', value)}
-          disabled={props.pending()}
-          required
-          pattern={slugPattern}
-          placeholder="web"
-        />
-        <Field
-          label={t("Назначение")}
-          name="kind"
-          value={field('kind')}
-          onInput={(value) => props.onChange('kind', value)}
-          disabled={props.pending()}
-          required
-          placeholder="web, api, worker, database"
-        />
-        <Field
-          label={t("Среда выполнения")}
-          name="runtime"
-          value={field('runtime')}
-          onInput={(value) => props.onChange('runtime', value)}
-          disabled={props.pending()}
-          required
-          placeholder="Bun, Python, PostgreSQL"
-        />
-        <Field
-          label="LaunchAgent"
-          name="launchd"
-          value={field('launchd')}
-          onInput={(value) => props.onChange('launchd', value)}
-          disabled={props.pending()}
-          placeholder="com.my-project.server"
-        />
-        <Field
-          label={t("TCP-порт")}
-          name="port"
-          type="number"
-          min="1"
-          max="65535"
-          value={field('port')}
-          onInput={(value) => props.onChange('port', value)}
-          disabled={props.pending()}
-          placeholder="3000"
-        />
-        <Field
-          label={t("Адрес приложения")}
-          name="url"
-          type="url"
-          value={field('url')}
-          onInput={(value) => props.onChange('url', value)}
-          disabled={props.pending()}
-          placeholder="http://127.0.0.1:3000"
-        />
-        <Field
-          label={t("Адрес HTTP-проверки")}
-          name="probe"
-          type="url"
-          value={field('probe')}
-          onInput={(value) => props.onChange('probe', value)}
-          disabled={props.pending()}
-          placeholder="http://127.0.0.1:3000/health"
-        />
-        <label class="form-field">
-          <span class="field-label">{t("Ожидаемое состояние")}</span>
-          <select
-            name="expected"
-            value={field('expected')}
-            disabled={props.pending()}
-            onChange={(event) =>
-              props.onChange('expected', event.currentTarget.value as ServiceDraft['expected'])
-            }
-          >
-            <option value="running">{t("Должен работать")}</option>
-            <option value="stopped">{t("Должен быть выключен")}</option>
-            <option value="manual">{t("Ручной режим")}</option>
-          </select>
-        </label>
-        <Check
-          label={t("Разрешить управление этим LaunchAgent")}
-          name="control"
-          checked={field('control')}
-          onChange={(value) => props.onChange('control', value)}
-          disabled={props.pending()}
-        />
-        <Field
-          label={t("Файлы логов")}
-          name="logs"
-          value={field('logs')}
-          onInput={(value) => props.onChange('logs', value)}
-          disabled={props.pending()}
-          multiline
-          wide
-          placeholder={'data/server.log\n.local/logs/worker.log'}
-          hint={t("По одному пути в строке, относительно папки проекта.")}
-        />
+          onClick={() => props.onRemove()}
+        >
+          {t("Убрать компонент из настройки")}</button>
       </div>
-      <fieldset class="activity-fields">
-        <legend>{t("Активность фонового процесса")}</legend>
-        <div class="service-editor-grid">
-          <Field
-            label={t("Файл heartbeat")}
-            name="heartbeat"
-            value={field('heartbeat')}
-            onInput={(value) => props.onChange('heartbeat', value)}
-            disabled={props.pending()}
-            placeholder=".local/worker.health.json"
-            hint={t("Относительный путь; допускается один * в имени файла.")}
-          />
-          <Field
-            label={t("Поле времени heartbeat")}
-            name="heartbeatField"
-            value={field('heartbeatField')}
-            onInput={(value) => props.onChange('heartbeatField', value)}
-            disabled={props.pending()}
-            placeholder="updated_at"
-          />
-          <Field
-            label={t("Допустимый возраст, секунд")}
-            name="maxAgeSeconds"
-            type="number"
-            min="1"
-            value={field('maxAgeSeconds')}
-            onInput={(value) => props.onChange('maxAgeSeconds', value)}
-            disabled={props.pending()}
-            placeholder="120"
-          />
-          <Field
-            label={t("Лог успешных действий")}
-            name="successLog"
-            value={field('successLog')}
-            onInput={(value) => props.onChange('successLog', value)}
-            disabled={props.pending()}
-            placeholder=".local/logs/worker.log"
-          />
-          <Field
-            label={t("Фраза успешного действия")}
-            name="successContains"
-            value={field('successContains')}
-            onInput={(value) => props.onChange('successContains', value)}
-            disabled={props.pending()}
-            wide
-            placeholder="Job completed"
-            hint={t("Время последнего успеха берётся из достоверного timestamp записи.")}
-          />
-        </div>
-      </fieldset>
-      <button
-        type="button"
-        class="button button-quiet remove-service"
-        disabled={props.pending()}
-        onClick={() => props.onRemove()}
-      >
-        {t("Убрать компонент из настройки")}</button>
     </details>
   );
 }
@@ -347,7 +402,8 @@ export function Settings(props: PanelProps) {
     [editorError, setEditorError] = createSignal(false),
     [conflict, setConflict] = createSignal(false),
     [original, setOriginal] = createSignal<ProjectConfig | null>(null),
-    [revision, setRevision] = createSignal<number | null>(null);
+    [revision, setRevision] = createSignal<number | null>(null),
+    [suggestions, setSuggestions] = createSignal<SetupSuggestion[]>([]);
   const [draft, setDraft] = createStore<ProjectDraft>({
     id: '',
     name: '',
@@ -384,6 +440,7 @@ export function Settings(props: PanelProps) {
     setOriginal(source);
     setRevision(panel.registry()?.revision ?? null);
     setConflict(false);
+    setSuggestions([]);
     feedback('', false, true);
     setDraft(
       reconcile(
@@ -415,7 +472,8 @@ export function Settings(props: PanelProps) {
           return;
         }
         try {
-          const registry = panel.registry() || (await panel.refreshRegistry());
+          const cached = panel.registry();
+          const registry = cached && (!id || cached.projects.some(item => item.id === id)) ? cached : await panel.refreshRegistry();
           if (panel.editor() !== id) return;
           const project = id ? registry.projects.find((item) => item.id === id) || null : null;
           if (id && !project) {
@@ -452,6 +510,7 @@ export function Settings(props: PanelProps) {
         expected: service.expected,
         control: service.control,
         logs: lines(service.logs),
+        ...(service.customName ? { customName: true } : {}),
       };
       for (const key of ['launchd', 'url', 'probe'] as const)
         if (service[key].trim()) component[key] = service[key].trim();
@@ -479,6 +538,45 @@ export function Settings(props: PanelProps) {
       source: draft.source,
       services,
     };
+  }
+  async function autoSetup() {
+    const project = original();
+    if (!project || draft.path.trim() !== project.path || pending()) return;
+    setPending(true);
+    setSuggestions([]);
+    feedback(t("Ищем настройки мониторинга…"), false, true);
+    try {
+      const found = await panel.api('/api/projects/setup', { method: 'POST', body: { projectId: project.id } });
+      const applied: SetupSuggestion[] = [];
+      for (const suggestion of found) {
+        const service = draft.services.find(item => item.id === suggestion.serviceId);
+        if (!service) continue;
+        const role = service.kind === 'discovered' ? suggestion.role : undefined;
+        const kind = role?.kind ?? service.kind;
+        const check = suggestion.probe;
+        const probe = check && (kind === 'api' || kind === 'web') && !service.probe
+          && (!service.port || service.port === new URL(check.url).port) ? check : undefined;
+        const heartbeat = kind === 'worker' && !service.heartbeat ? suggestion.heartbeat : undefined;
+        if (!role && !probe && !heartbeat) continue;
+        const detectedName = role && !service.customName && service.name === project.services.find(item => item.id === service.id)?.name
+          ? discoveredNames[role.kind] : undefined;
+        setDraft('services', item => item._key === service._key, {
+          ...(role ? { kind } : {}),
+          ...(detectedName ? { name: detectedName } : {}),
+          ...(probe ? { probe: probe.url } : {}),
+          ...(heartbeat ? { heartbeat: heartbeat.path, heartbeatField: heartbeat.field } : {}),
+        });
+        applied.push({ serviceId: service.id, role, probe, heartbeat });
+      }
+      setSuggestions(applied);
+      feedback(applied.length
+        ? t("Поля заполнены. Проверьте предложения и сохраните проект.")
+        : t("Новых настроек по запущенным компонентам не найдено."), false, true);
+    } catch (error) {
+      feedback(errorMessage(error, t("Не удалось подобрать настройки мониторинга.")), true, true);
+    } finally {
+      setPending(false);
+    }
   }
   async function recoverConflict(editor: boolean, message: string) {
     try {
@@ -532,8 +630,11 @@ export function Settings(props: PanelProps) {
   async function saveEditor(archiving = false) {
     if (pending()) return;
     const invalid = form.querySelector(':invalid');
-    const section = invalid?.closest<HTMLDetailsElement>('details');
-    if (section) section.open = true;
+    let section = invalid?.closest<HTMLDetailsElement>('details');
+    while (section) {
+      section.open = true;
+      section = section.parentElement?.closest<HTMLDetailsElement>('details');
+    }
     if (!form.reportValidity()) return;
     const project = readDraft();
     if (archiving) project.archived = !project.archived;
@@ -603,15 +704,16 @@ export function Settings(props: PanelProps) {
             {t("Состав компонентов, проверки и источники активности. Сохранение не выполняет команды.")}</p>
         </div>
         <div class="settings-header-actions">
-          <select
-            aria-label={t("Проекты в настройках")}
+          <SelectControl
+            label={t("Проекты в настройках")}
             value={catalogFilter()}
             disabled={pending()}
-            onChange={(event) => setCatalogFilter(event.currentTarget.value)}
-          >
-            <option value="current">{t("Без архивных")}</option>
-            <option value="all">{t("Все, включая архив")}</option>
-          </select>
+            onChange={setCatalogFilter}
+            options={[
+              { value: 'current', label: t("Без архивных") },
+              { value: 'all', label: t("Все, включая архив") },
+            ]}
+          />
           <button type="button" class="button button-quiet" disabled={pending()} onClick={reload}>
             {t("Обновить каталог")}</button>
           <button
@@ -634,6 +736,46 @@ export function Settings(props: PanelProps) {
         </div>
       </Show>
       <div class="settings-list">
+        <article class="settings-project">
+          <div class="settings-project-info">
+            <h2>{t("Мониторинг")}</h2>
+            <p class="page-description" id="monitoring-hint">
+              {t("По умолчанию — 5 секунд. Новые процессы и порты обнаруживаются не чаще раза в 10 секунд. Журналы обновляются отдельно.")}
+            </p>
+          </div>
+          <fieldset
+            class="monitoring-interval-field"
+            role="radiogroup"
+            aria-describedby="monitoring-hint"
+            aria-labelledby="monitoring-interval-label"
+            disabled={panel.monitoringPending() || !panel.sessionReady() || !panel.snapshot()}
+          >
+            <legend id="monitoring-interval-label">{t("Интервал мониторинга")}</legend>
+            <div class="monitoring-interval-options">
+              <For each={MONITORING_INTERVALS}>
+                {(interval) => (
+                  <label class="monitoring-interval-option">
+                    <input
+                      type="radio"
+                      name="monitoringInterval"
+                      value={interval}
+                      checked={(panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS) === interval}
+                      onChange={async (event) => {
+                        const input = event.currentTarget;
+                        await panel.changeMonitoringInterval(Number(input.value));
+                        const selected = input.closest('fieldset')?.querySelector<HTMLInputElement>(
+                          `input[value="${panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS}"]`
+                        );
+                        if (selected) selected.checked = true;
+                      }}
+                    />
+                    <span>{t("{0} с", { '0': interval / 1000 })}</span>
+                  </label>
+                )}
+              </For>
+            </div>
+          </fieldset>
+        </article>
         <For
           each={projects()}
           fallback={
@@ -779,7 +921,7 @@ export function Settings(props: PanelProps) {
                     disabled={pending()}
                     required
                     wide
-                    placeholder="/Users/admin/projects/my-project"
+                    placeholder="/path/to/projects/my-project"
                   />
                   <Field
                     label={t("Стек")}
@@ -827,20 +969,53 @@ export function Settings(props: PanelProps) {
                 </div>
               </div>
               <div class="section-heading editor-services-heading">
-                <h3>{t("Компоненты")}</h3>
+                <h3>{t("Компоненты")} <span class="editor-service-count">{draft.services.length}</span></h3>
+                <div class="editor-footer-actions">
+                <Show when={original()}>
+                  <button
+                    type="button"
+                    class="button button-link"
+                    disabled={pending() || !panel.sessionReady() || draft.path.trim() !== original()?.path}
+                    onClick={autoSetup}
+                  >
+                    {t("Автонастройка мониторинга")}
+                  </button>
+                </Show>
                 <button
                   type="button"
                   class="button button-link"
                   disabled={pending()}
-                  onClick={() =>
+                  onClick={() => {
                     setDraft('services', (services) => [
                       ...services,
                       serviceDraft({ expected: 'manual' }),
-                    ])
-                  }
+                    ]);
+                    editorBody.querySelector<HTMLInputElement>('.service-editor:last-child input')?.focus();
+                  }}
                 >
                   {t("Добавить компонент")}</button>
+                </div>
               </div>
+              <Show when={suggestions().length}>
+                <ul class="notice">
+                  <For each={suggestions()}>
+                    {(suggestion) => (
+                      <li>
+                        <strong>{draft.services.find(service => service.id === suggestion.serviceId)?.name ?? suggestion.serviceId}</strong>
+                        <Show when={suggestion.role}>
+                          {role => <> · {role().kind} ({role().manifest ?? role().source ?? t("Команда процесса")})</>}
+                        </Show>
+                        <Show when={suggestion.probe}>
+                          {probe => <> · {probe().url} (HTTP {probe().status}, {probe().source})</>}
+                        </Show>
+                        <Show when={suggestion.heartbeat}>
+                          {heartbeat => <> · {heartbeat().path} ({heartbeat().field}, <time dateTime={heartbeat().at}>{new Date(heartbeat().at).toLocaleTimeString(localeTag())}</time>)</>}
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
               <div class="service-fields">
                 <For each={draft.services}>
                   {(service) => (

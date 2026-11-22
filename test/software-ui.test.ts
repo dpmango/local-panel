@@ -39,6 +39,17 @@ test('summary counts share scope and search, active-CVE filter excludes inactive
   expect(selectCatalog(items, 'all', 'dep Первый').selected[0].project.projectId).toBe('one');
 });
 
+test('catalog sorting evaluates advisory scores once per package rather than per comparison', () => {
+  let reads = 0;
+  const report = { local: Array.from({ length: 40 }, (_, index) => pkg(String(index), {
+    name: `Package ${40 - index}`,
+    check: check({ security: 'risk', advisories: [{ severity: 'high', get cvss() { reads++; return { score: 8 }; } }] }),
+  })), projects: [] };
+  const selected = selectCatalog(buildCatalog(report, null)).selected;
+  expect(selected).toHaveLength(40);
+  expect(reads).toBe(80);
+});
+
 test('risk survives stale data or source failure, and unsupported/error/unknown remain distinct', () => {
   const old = '2020-01-01T00:00:00Z';
   expect(securityStatus(pkg('a', { check: check({ security: 'risk', securityAt: old, securityError: 'timeout', advisories: [{ severity: 'high' }, { severity: 'critical' }] }) }))).toMatchObject({ kind: 'risk', severity: 'critical', incomplete: true, aged: true, failed: true });

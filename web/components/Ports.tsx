@@ -2,6 +2,7 @@ import { t, localeTag } from "../i18n.ts";
 import type { PanelProps, Route } from '../types.ts';
 import { createMemo, For, Show } from 'solid-js';
 import { Icon } from './ui.tsx';
+import { SelectControl } from './SelectControl.tsx';
 
 export function Ports(props: PanelProps) {
   const panel = props.panel;
@@ -58,19 +59,18 @@ export function Ports(props: PanelProps) {
         </label>
         <label>
           <span class="sr-only">{t("Категория портов")}</span>
-          <select
+          <SelectControl
             id="port-category"
-            aria-label={t("Категория портов")}
+            label={t("Категория портов")}
             value={panel.route().portCategory}
-            onChange={(event) =>
-              panel.setRoute({ portCategory: event.currentTarget.value as Route['portCategory'] })
-            }
-          >
-            <option value="all">{t("Все процессы")}</option>
-            <option value="project">{t("Проекты")}</option>
-            <option value="infrastructure">{t("Инфраструктура")}</option>
-            <option value="system">{t("Система и приложения")}</option>
-          </select>
+            onChange={(value) => panel.setRoute({ portCategory: value as Route['portCategory'] })}
+            options={[
+              { value: 'all', label: t("Все процессы") },
+              { value: 'project', label: t("Проекты") },
+              { value: 'infrastructure', label: t("Инфраструктура") },
+              { value: 'system', label: t("Система и приложения") },
+            ]}
+          />
         </label>
       </div>
       <div class="port-table-wrap">

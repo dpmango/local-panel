@@ -48,6 +48,22 @@ test('concurrent edits cannot overwrite each other and labels stay unique', asyn
   await expect(store.saveProject({ ...next, id: 'second', path }, store.getRegistry().revision)).rejects.toThrow('LaunchAgent');
 });
 
+test('renamed discovered components remain user text across saves and reopening', async () => {
+  const { root, project, store, dbPath } = await fixture(true);
+  const found = snapshot(project, Date.now());
+  found.projects[0]!.services.push({ ...found.projects[0]!.services[0]!, id: 'app:task-test-example', kind: 'discovered', name: 'Тесты · Bun', endpoints: [] });
+  store.record(found);
+  const config = store.getConfigs()[0]!;
+  expect(config.services[1]!.customName).toBeUndefined();
+  config.services[1]!.name = 'Сборка · Bun';
+  await store.saveProject(config, store.getRegistry().revision);
+  config.services[1]!.customName = false;
+  await store.saveProject(config, store.getRegistry().revision);
+  store.close();
+  const reopened = new Store(dbPath, [], { projectsRoot: root }); stores.push(reopened);
+  expect(reopened.getConfigs()[0]!.services[1]).toMatchObject({ name: 'Сборка · Bun', customName: true });
+});
+
 test('archive survives rediscovery and reopening, and restoration preserves project settings', async () => {
   const { root, project, store, dbPath } = await fixture(true);
   const previous = store.getRegistry().revision;

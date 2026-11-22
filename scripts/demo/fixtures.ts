@@ -1,10 +1,62 @@
-import type { Endpoint, History, HistoryPoint, Issue, LogEntry, PanelEvent, Port, Project, ProjectLog, Registry, Service, Snapshot, WorkerTasks } from '../../src/types.ts';
+import { AI_USAGE_PERIOD_DAYS } from '../../src/types.ts';
+import type { AiToolUsage, AiUsagePeriodKey, AiUsageReport, Endpoint, History, HistoryPoint, Issue, LogEntry, PanelEvent, Port, Project, ProjectLog, Registry, Service, Snapshot, WorkerTasks } from '../../src/types.ts';
+import { localDay, summarizeCodeburnModels } from '../../src/usage.ts';
 
 const minute = 60_000;
 const mib = 1024 ** 2;
 const date = (time: number) => new Date(time).toISOString();
 const started = Date.now();
 export const intervalMs = 5000;
+const aiTools: AiToolUsage[] = [
+  { id: 'chatgpt', groups: [
+    { id: 'browser', processCount: 12, cpuPercent: 21.4, memoryBytes: 620 * mib },
+    { id: 'mcp', processCount: 8, cpuPercent: 2.1, memoryBytes: 170 * mib },
+    { id: 'repl', processCount: 6, cpuPercent: 0.5, memoryBytes: 94 * mib },
+    { id: 'core', processCount: 3, cpuPercent: 3.8, memoryBytes: 210 * mib },
+  ] },
+  { id: 'deepseek', groups: [
+    { id: 'core', processCount: 6, cpuPercent: 12.3, memoryBytes: 840 * mib },
+  ] },
+  { id: 'claude', groups: [
+    { id: 'mcp', processCount: 3, cpuPercent: 1.1, memoryBytes: 54 * mib },
+    { id: 'core', processCount: 2, cpuPercent: 5.7, memoryBytes: 180 * mib },
+  ] },
+  { id: 'ollama', groups: [
+    { id: 'core', processCount: 2, cpuPercent: 35.2, memoryBytes: 2960 * mib },
+  ] },
+];
+const usageModels = [
+  { provider: 'codex', providerDisplayName: 'Codex', model: 'GPT-5.4', inputTokens: 36_000, outputTokens: 22_000, cacheReadTokens: 410_000, costUSD: 0.09, calls: 4 },
+  { provider: 'dsh', providerDisplayName: 'DeepSeek Harness', model: 'DeepSeek V4 Flash', inputTokens: 15_000, outputTokens: 11_000, cacheReadTokens: 140_000, costUSD: 0.02, calls: 3 },
+  { provider: 'dsh', providerDisplayName: 'DeepSeek Harness', model: 'Nemotron 3 Super', inputTokens: 10_000, outputTokens: 7_000, cacheReadTokens: 40_000, costUSD: 0, calls: 2 },
+];
+
+export function usage(period: AiUsagePeriodKey, now = new Date()): AiUsageReport {
+  const days = Array.from({ length: AI_USAGE_PERIOD_DAYS.year }, (_, offset) => {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const activity = offset === 0 ? 3 : (offset * 13 + Math.floor(offset / 7)) % 10;
+    const models = usageModels.map(model => ({
+      ...model,
+      inputTokens: model.inputTokens * activity,
+      outputTokens: model.outputTokens * activity,
+      cacheReadTokens: model.cacheReadTokens * activity,
+      costUSD: model.costUSD * activity,
+      calls: model.calls * activity,
+    }));
+    return { date: localDay(day), models };
+  });
+  return {
+    status: 'ready', refreshing: false, source: 'codeburn', version: '0.9.28',
+    refreshedAt: now.toISOString(), outdated: false, errorCode: null, period,
+    today: summarizeCodeburnModels(days[0]!.models),
+    usage: summarizeCodeburnModels(days.slice(0, AI_USAGE_PERIOD_DAYS[period]).flatMap(day => day.models)),
+    daily: days.map(day => {
+      const { tokens, costUSD, calls } = summarizeCodeburnModels(day.models);
+      return { date: day.date, tokens: tokens.total, costUSD, calls };
+    }).reverse(),
+  };
+}
+
 type ResourceValues = Pick<HistoryPoint, 'cpuPercent' | 'memoryBytes' | 'maxCpuPercent' | 'maxMemoryBytes'>;
 
 type Component = {
@@ -130,7 +182,7 @@ export function snapshot(now = Date.now()): Snapshot {
       process: 'ControlCenter', projectId: null, projectName: null, serviceId: null, category: 'system', temporary: false },
   );
   return {
-    scannedAt: date(now), intervalMs, scanning: false, error: null, projects, ports, issues: [issue],
+    scannedAt: date(now), intervalMs, scanning: false, error: null, projects, ports, issues: [issue], aiTools,
     host: { cpuCount: 10, memoryBytes: 32 * 1024 * mib }, historySince: date(started - 30 * 24 * 60 * minute),
     projectOrder: projects.map(project => project.id),
   };

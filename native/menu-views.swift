@@ -3,6 +3,7 @@ import AppKit
 
 struct PanelMenuView: View {
     @ObservedObject var store: PanelMenuStore
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("favoritesOnly") private var favoritesOnly = false
     @State private var expandedProjects = Set<String>()
     @State private var showAllIssues = false
@@ -58,7 +59,7 @@ struct PanelMenuView: View {
                         }
                         .disclosureGroupStyle(PanelDisclosureStyle())
                     }
-                    Text(panelText("В значке: внешнее кольцо — 1 ядро / 1 ГБ, внутренние — рост до жёлтого и красного уровней панели. RAM — RSS."))
+                    Text(panelMenuLegend)
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(.horizontal, 20).padding(.bottom, 16)
             }
@@ -99,7 +100,8 @@ struct PanelMenuView: View {
                     Text(resources?.incomplete == true ? panelText("CPU / RAM · неполные данные") : panelText("CPU / RAM проектов"))
                         .font(.caption).foregroundStyle(.secondary)
                     PanelResources(cpu: resources?.cpuPercent ?? 0, memory: resources?.memoryBytes ?? 0,
-                                   available: store.fresh && resources?.cpuPercent != nil, host: store.snapshot?.host)
+                                   available: store.fresh && resources?.cpuPercent != nil, host: store.snapshot?.host,
+                                   statusImage: panelMenuImage(resources: resources, fresh: store.fresh, dark: colorScheme == .dark))
                 }
             }
         }
@@ -178,15 +180,22 @@ private struct PanelResources: View {
     let memory: Double
     let available: Bool
     let host: PanelHost?
+    var statusImage: NSImage? = nil
+
     var body: some View {
         HStack(spacing: 7) {
-            let cpuScale = PanelResourceScale(value: available ? cpu : nil, capacity: host.map { $0.cpuCount * 100 })
-            let memoryScale = PanelResourceScale(value: available ? memory / 1_073_741_824 * 100 : nil,
-                                                capacity: host.map { $0.memoryBytes / 1_073_741_824 * 100 })
-            ZStack {
-                ring(cpuScale, diameter: 20)
-                ring(memoryScale, diameter: 13)
-            }.frame(width: 24, height: 24)
+            if let statusImage {
+                Image(nsImage: statusImage).renderingMode(statusImage.isTemplate ? .template : .original)
+                    .frame(width: 24, height: 24)
+            } else {
+                let cpuScale = PanelResourceScale(value: available ? cpu : nil, capacity: host.map { $0.cpuCount * 100 })
+                let memoryScale = PanelResourceScale(value: available ? memory / 1_073_741_824 * 100 : nil,
+                                                      capacity: host.map { $0.memoryBytes / 1_073_741_824 * 100 })
+                ZStack {
+                    ring(cpuScale, diameter: 20)
+                    ring(memoryScale, diameter: 13)
+                }.frame(width: 24, height: 24)
+            }
             VStack(alignment: .trailing, spacing: 3) {
                 Text(available ? panelCPU(cpu) : "—").foregroundStyle(.primary)
                 Text(available ? panelMemory(memory) : "—").foregroundStyle(.secondary)
@@ -194,7 +203,8 @@ private struct PanelResources: View {
         }.font(.caption.monospacedDigit()).fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : panelText("Нет текущих данных о нагрузке"))
-            .help(panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac."))
+            .help(statusImage == nil ? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac.")
+                  : panelMenuLegend)
     }
 
     private func ring(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {

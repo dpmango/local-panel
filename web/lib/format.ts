@@ -1,5 +1,6 @@
 import { t, localeTag } from "../i18n.ts";
 import type { Project, Service, Snapshot, ProjectFilter } from '../types.ts';
+import { projectHasWorkloads } from '../../src/resources.ts';
 export type ResourceValue =
   | (Pick<Service, 'status' | 'cpuPercent' | 'memoryBytes' | 'pids'> & { services?: undefined })
   | (Pick<Project, 'status' | 'cpuPercent' | 'memoryBytes' | 'services'> & { pids?: undefined });
@@ -8,7 +9,7 @@ export function filterProjects(projects: Project[], mode: ProjectFilter = 'all')
     (project) =>
       !project.hidden &&
       (mode === 'archive' ? project.archived : !project.archived) &&
-      (mode !== 'active' || project.services.some((service) => service.pids.length))
+      (mode !== 'active' || projectHasWorkloads(project))
   );
 }
 
@@ -31,6 +32,21 @@ export function formatCpu(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value)
     ? `${value.toLocaleString(localeTag(), { maximumFractionDigits: 1 })}%`
     : '—';
+}
+
+export function formatTokens(value: number | null | undefined) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  if (value < 1000) return value.toLocaleString(localeTag());
+  return new Intl.NumberFormat(localeTag(), { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+}
+
+export function formatUsd(value: number | null | undefined) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const maximumFractionDigits = value > 0 && value < 0.01 ? 4 : value > 0 && value < 1 ? 3 : 2;
+  return new Intl.NumberFormat(localeTag(), {
+    style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: 2, maximumFractionDigits,
+  }).format(value);
 }
 
 function resourceColor(percent: number | null, capacity: number) {

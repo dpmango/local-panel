@@ -1,14 +1,16 @@
 import { cpus, homedir, totalmem } from 'node:os';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import type { Endpoint, Port, Probe, Project, ProjectConfig, Service, Snapshot } from './types.ts';
+import type { AiProcessGroup, AiToolId, AiToolUsage, Endpoint, Port, Probe, Project, ProjectConfig, Service, Snapshot } from './types.ts';
 import { latestProjectFile, type LogFile } from './logs.ts';
 import { runCommand as command, stopCommands } from './system.ts';
 import { isTaskPath } from './config.ts';
+import { AI_TOOLS, DEFAULT_MONITORING_INTERVAL_MS, type MonitoringInterval } from './types.ts';
+import { collectComposeContainers, matchesPublishedTcp, type ComposeObservation } from './docker.ts';
 
-const INTERVAL_MS = 5000;
-const PROJECTS_ROOT = resolve(homedir(), 'projects');
+const DISCOVERY_INTERVAL_MS = 10000;
+const DEFAULT_PROJECTS_ROOT = resolve(homedir(), 'projects');
 const OWN_ROOT = resolve(import.meta.dir, '..');
 type Proc = { pid: number; parent: number; cpu: number; memory: number; uptime: string; executable: string };
 type Listener = { pid: number; name: string; address: string; port: number };
@@ -135,7 +137,7 @@ export function processTask(command: string): ProcessTask | null {
 }
 function backgroundProcess(proc: Proc, args: string): boolean {
   const name = basename(proc.executable);
-  if (proc.pid === process.pid || proc.executable.includes('.app/') || /^(?:-?(?:zsh|bash|sh|fish)|ps|lsof|launchctl|git|rg|fd|ssh|sudo|sleep|caffeinate|codex|claude|node_repl)$/.test(name)) return false;
+  if (proc.pid === process.pid || proc.executable.includes('.app/') || /^(?:-?(?:zsh|bash|sh|fish)|ps|lsof|launchctl|git|rg|fd|ssh|sudo|sleep|caffeinate|codex|claude|dsh|deepseek|node_repl)$/.test(name)) return false;
   if (/^\/(?:usr\/)?s?bin\//.test(proc.executable) && !/^(?:node|bun|deno|python[\d.]*|ruby|perl|php[\d.]*|java|dotnet)$/.test(name)) return false;
   return !/(?:\bmcp\b|[\w-]+-mcp\b|\bnode_repl\b|\b(?:codex|claude|tsserver|typescript-language-server)\b)/i.test(args);
 }
@@ -157,6 +159,95 @@ function metrics(pids: number[], processes: Map<number, Proc>) {
   const entries = pids.map(pid => processes.get(pid)).filter((p): p is Proc => !!p);
   return { cpuPercent: Math.round(entries.reduce((a, p) => a + p.cpu, 0) * 10) / 10, memoryBytes: entries.reduce((a, p) => a + p.memory, 0), uptime: entries[0]?.uptime ?? null };
 }
+
+function runtimeEntry(proc: Proc, command: string): string {
+  if (!/^(?:node|bun|deno|npx|uvx|python[\d.]*)$/.test(basename(proc.executable))) return '';
+  const argv = command.startsWith(proc.executable + ' ')
+    ? command.slice(proc.executable.length + 1)
+    : command.replace(/^\S+\s*/, '');
+  return argv.match(/^\s*(?:(?:-m|-y|--yes|-B|-u|run)\s+)*(\S+)/)?.[1] ?? '';
+}
+
+const aiBinaries = new Map<string, AiToolId>([
+  ['codex', 'chatgpt'], ['dsh', 'deepseek'], ['deepseek', 'deepseek'], ['deepseek-harness', 'deepseek'],
+  ['claude', 'claude'], ['gemini', 'gemini'], ['grok', 'grok'],
+  ['opencode', 'opencode'], ['ollama', 'ollama'], ['ollama app', 'ollama'],
+  ['llama-cli', 'llama'], ['llama-server', 'llama'], ['aider', 'aider'], ['vllm', 'vllm'],
+]);
+const aiApps = new Map<string, AiToolId>([
+  ['ChatGPT', 'chatgpt'], ['Codex', 'chatgpt'], ['DeepSeek Harness', 'deepseek'], ['Claude', 'claude'], ['Gemini', 'gemini'],
+  ['Grok', 'grok'], ['Grok Build', 'grok'], ['OpenCode', 'opencode'], ['Ollama', 'ollama'], ['LM Studio', 'lmstudio'],
+]);
+
+function identifyAiTool(executable: string, name: string, entry: string): AiToolId | undefined {
+  const app = executable.match(/\/([^/]+)\.app\/Contents\/MacOS\/[^/]+$/)?.[1];
+  if (app) return aiApps.get(app);
+  if (entry.includes('/@google/gemini-cli/') || entry === '@google/gemini-cli') return 'gemini';
+  if (entry.includes('/@anthropic-ai/claude-code/') || entry === '@anthropic-ai/claude-code') return 'claude';
+  if (entry.startsWith('vllm.')) return 'vllm';
+  return aiBinaries.get(name.toLowerCase()) || aiBinaries.get(basename(entry));
+}
+
+function isMcpProcess(proc: Proc, name: string, entry: string, parent?: Proc): boolean {
+  const mcp = /(?:^|[./@_-])mcp(?:$|[./_-])/i;
+  // The bundled app tools server uses a relative entry point under the Codex app server.
+  return mcp.test(name) || mcp.test(entry) || entry.includes('@modelcontextprotocol/') ||
+    (entry === './server.mjs' && proc.executable.endsWith('/Contents/Resources/cua_node/bin/node') &&
+    parent !== undefined && basename(parent.executable) === 'codex');
+}
+
+export function summarizeAiTools(processes: Map<number, Proc>, args: ReadonlyMap<number, string>): AiToolUsage[] {
+  type Group = AiProcessGroup['id'];
+  type Owner = { tool: AiToolId; group: Group };
+  const activeBundles = new Map<string, AiToolId>();
+  for (const { executable } of processes.values()) {
+    const main = executable.match(/^(.*\/([^/]+)\.app)\/Contents\/MacOS\/[^/]+$/);
+    if (!main) continue;
+    const tool = aiApps.get(main[2]!);
+    if (tool) activeBundles.set(main[1]!, tool);
+  }
+  const owners = new Map<number, Owner | null>();
+  const owner = (proc: Proc): Owner | null => {
+    if (owners.has(proc.pid)) return owners.get(proc.pid)!;
+    const parent = proc.parent > 1 ? processes.get(proc.parent) : undefined;
+    const inherited = parent ? owner(parent) : null;
+    const name = basename(proc.executable);
+    const entry = runtimeEntry(proc, args.get(proc.pid) ?? '');
+    const framework = proc.executable.split('/Contents/Frameworks/', 1)[0]!;
+    const helper = /^(?:Codex \(Aperitif(?: [^)]+)?\)|chrome_crashpad_handler)$/.test(name) || / Helper(?: \([^)]+\))?$/.test(name);
+    const browser = helper ? activeBundles.get(framework) : undefined;
+    const explicit = identifyAiTool(proc.executable, name, entry);
+    const tool = browser || explicit || inherited?.tool;
+    const result: Owner | null = !tool ? null : {
+      tool,
+      group: (browser && tool !== 'deepseek') || name === 'app_mode_loader' ? 'browser'
+        : name === 'node_repl' ? 'repl'
+        : isMcpProcess(proc, name, entry, parent) ? 'mcp'
+        : inherited?.tool === tool ? inherited.group : 'core',
+    };
+    owners.set(proc.pid, result);
+    return result;
+  };
+
+  const byTool = new Map<AiToolId, Record<Group, number[]>>();
+  for (const proc of processes.values()) {
+    const processOwner = owner(proc);
+    if (!processOwner) continue;
+    const { tool, group } = processOwner;
+    let groups = byTool.get(tool);
+    if (!groups) byTool.set(tool, groups = { browser: [], mcp: [], repl: [], core: [] });
+    groups[group].push(proc.pid);
+  }
+  return (Object.keys(AI_TOOLS) as AiToolId[]).flatMap(id => {
+    const groups = byTool.get(id);
+    if (!groups) return [];
+    return [{ id, groups: (['browser', 'mcp', 'repl', 'core'] as const).map(group => {
+      const { cpuPercent, memoryBytes } = metrics(groups[group], processes);
+      return { id: group, processCount: groups[group].length, cpuPercent, memoryBytes };
+    }) }];
+  });
+}
+
 function summarize(project: Project, processes: Map<number, Proc>) {
   const active = project.services.filter(s => !['stopped', 'unknown'].includes(s.status));
   project.status = project.services.length > 0 && project.services.every(s => s.status === 'unknown') ? 'unknown' : !active.length ? 'stopped' : project.services.some(s => ['stopped', 'unavailable', 'unknown'].includes(s.status)) ? 'partial' : 'running';
@@ -165,7 +256,7 @@ function summarize(project: Project, processes: Map<number, Proc>) {
   project.memoryBytes = totals.memoryBytes;
 }
 
-async function probe(url: string): Promise<Probe> {
+export async function probe(url: string): Promise<Probe> {
   const target = new URL(url);
   if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:') return { code: null, latencyMs: null, error: 'Проверка допускается только на 127.0.0.1' };
   const start = performance.now();
@@ -177,18 +268,17 @@ async function probe(url: string): Promise<Probe> {
   } catch { return { code: null, latencyMs: null, error: 'Нет HTTP-ответа за 1,5 секунды' }; }
 }
 
-const roots = new Map<string, string>();
-async function projectRoot(cwd: string) {
-  if (!cwd.startsWith(PROJECTS_ROOT + sep) || isTaskPath(cwd, PROJECTS_ROOT)) return null;
+async function projectRoot(cwd: string, projectsRoot: string, roots: Map<string, string>) {
+  if (!cwd.startsWith(projectsRoot + sep) || isTaskPath(cwd, projectsRoot)) return null;
   if (roots.has(cwd)) return roots.get(cwd)!;
   let candidate = cwd;
   let manifest: string | null = null;
-  while (candidate !== PROJECTS_ROOT && candidate.startsWith(PROJECTS_ROOT + sep)) {
+  while (candidate !== projectsRoot && candidate.startsWith(projectsRoot + sep)) {
     const has = async (name: string) => { try { await stat(resolve(candidate, name)); return true; } catch { return false; } };
     if (await has('.git')) { roots.set(cwd, candidate); return candidate; }
     if (!manifest && ((await has('package.json')) || (await has('pyproject.toml')) || (await has('Cargo.toml')))) manifest = candidate;
     const parent = dirname(candidate);
-    if (parent === PROJECTS_ROOT) break;
+    if (parent === projectsRoot) break;
     candidate = parent;
   }
   const root = manifest ?? candidate;
@@ -197,37 +287,69 @@ async function projectRoot(cwd: string) {
 }
 
 export class Monitor {
-  snapshot: Snapshot = { scannedAt: null, intervalMs: INTERVAL_MS, scanning: false, error: null, projects: [], ports: [], host: { cpuCount: cpus().length, memoryBytes: totalmem() } };
+  private roots = new Map<string, string>();
+  snapshot: Snapshot = { scannedAt: null, intervalMs: DEFAULT_MONITORING_INTERVAL_MS, scanning: false, error: null, projects: [], ports: [], host: { cpuCount: cpus().length, memoryBytes: totalmem() } };
   logFiles = new Map<string, LogFile>();
   subscribers = new Set<(state: Snapshot) => void>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private inFlight: Promise<void> | null = null;
-  constructor(public config: ProjectConfig[], private onSnapshot?: (snapshot: Snapshot, config: ProjectConfig[]) => Promise<void>) {}
+  setupProcesses(pids: number[]) {
+    const discovery = this.discovery;
+    if (!discovery) return [];
+    const selected = new Set(pids);
+    return discovery.argsText.split('\n').flatMap(line => {
+      const match = line.trim().match(/^(\d+)\s+(.+)$/);
+      const pid = Number(match?.[1]);
+      const cwd = discovery.files.get(pid)?.cwd;
+      return match && selected.has(pid) && cwd ? [{ cwd, command: match[2]! }] : [];
+    });
+  }
 
-  start() { void this.scan(); this.timer = setInterval(() => void this.scan(), INTERVAL_MS); }
-  stop() { clearInterval(this.timer); stopCommands(); return this.inFlight ?? Promise.resolve(); }
+  private discoveryRequested = false;
+  private discovery?: { at: number; socketText: string; argsText: string; launchd: (readonly [string, number])[]; files: Map<number, Files>; compose: ComposeObservation[] };
+  constructor(public config: ProjectConfig[], private onSnapshot?: (snapshot: Snapshot, config: ProjectConfig[]) => Promise<void>, intervalMs: MonitoringInterval = DEFAULT_MONITORING_INTERVAL_MS, private readonly projectsRoot = DEFAULT_PROJECTS_ROOT) { this.snapshot.intervalMs = intervalMs; }
 
-  scan(): Promise<void> {
+  private schedule() { this.timer = setInterval(() => void this.scan(false), this.snapshot.intervalMs); }
+  start() { void this.scan(); this.schedule(); }
+  setIntervalMs(intervalMs: MonitoringInterval) {
+    this.snapshot.intervalMs = intervalMs;
+    if (this.timer) { clearInterval(this.timer); this.schedule(); }
+  }
+  stop() { clearInterval(this.timer); this.timer = undefined; this.discoveryRequested = false; stopCommands(); return this.inFlight ?? Promise.resolve(); }
+
+  scan(forceDiscovery = true): Promise<void> {
+    this.discoveryRequested ||= forceDiscovery;
     if (this.inFlight) return this.inFlight;
-    this.inFlight = this.collect().finally(() => { this.inFlight = null; });
+    const discover = this.discoveryRequested;
+    this.discoveryRequested = false;
+    this.inFlight = this.collect(discover).finally(() => {
+      this.inFlight = null;
+      if (this.discoveryRequested && this.timer) void this.scan(false);
+    });
     return this.inFlight;
   }
 
-  private async collect() {
+  private async collect(forceDiscovery: boolean) {
     if (this.snapshot.scanning) return;
     this.snapshot.scanning = true;
     const configUsed = this.config;
     try {
       const labels = [...new Set(configUsed.flatMap(p => p.services.map(s => s.launchd).filter((s): s is string => !!s)))];
-      const [socketText, psText, argsText, launchd] = await Promise.all([
-        command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]),
+      const now = Date.now(), cached = this.discovery;
+      const discover = forceDiscovery || !cached || now < cached.at || now - cached.at >= DISCOVERY_INTERVAL_MS;
+      const [socketText, psText, argsText, launchd, freshCompose] = await Promise.all([
+        discover ? command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]) : cached!.socketText,
         command(['/bin/ps', '-axo', 'pid=,ppid=,pcpu=,rss=,etime=,comm=']),
-        command(['/bin/ps', '-axo', 'pid=,args=']),
-        Promise.all(labels.map(async label => {
+        discover ? command(['/bin/ps', '-axo', 'pid=,args=']) : cached!.argsText,
+        discover ? Promise.all(labels.map(async label => {
           const text = await command(['/bin/launchctl', 'print', `gui/${process.getuid!()}/${label}`], [0, 113]);
           return [label, Number(text.match(/^\s*pid = (\d+)/m)?.[1]) || 0] as const;
-        })),
+        })) : cached!.launchd,
+        discover ? collectComposeContainers() : cached!.compose,
       ]);
+      const compose = freshCompose ?? (cached?.compose ?? []).map(container => ({
+        ...container, state: 'unknown' as const, health: null, publishedTcp: [],
+      }));
       const listeners = parseListeners(socketText);
       const processes = parseProcesses(psText);
       const args = new Map(argsText.split('\n').flatMap(line => {
@@ -241,7 +363,8 @@ export class Monitor {
       }));
       const launchPids = new Map(launchd);
       const ids = [...new Set([...listeners.map(l => l.pid), ...backgroundPids, ...[...tasks.keys(), ...launchPids.values()].flatMap(pid => descendants(pid, processes))])].filter(Boolean);
-      const files = ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-u', String(process.getuid!()), '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], [0, 1])) : new Map<number, Files>();
+      const files = discover ? (ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-u', String(process.getuid!()), '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], [0, 1])) : new Map<number, Files>()) : cached!.files;
+      if (discover) this.discovery = { at: now, socketText, argsText, launchd, files, compose };
       const taskGroups = new Map<string, { cwd: string; name: string; runtime: string; pids: number[] }>();
       const taskPids = new Set<number>();
       for (const proc of processes.values()) {
@@ -275,12 +398,12 @@ export class Monitor {
       const assignments = new Map<number, { project: Project; service: Service }>();
       const logFiles = new Map<string, LogFile>();
       const discoveredProject = async (cwd: string) => {
-        const root = await projectRoot(cwd);
+        const root = await projectRoot(cwd, this.projectsRoot, this.roots);
         if (!root) return;
         let project = projects.find(p => p.path === root || cwd === p.path || cwd.startsWith(p.path + sep));
         if (!project && root !== OWN_ROOT) {
           const id = `auto-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`;
-          project = { id, name: basename(root), path: root, stack: [], source: 'discovered', temporary: root.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
+          project = { id, name: basename(root), path: root, stack: [], source: 'discovered', temporary: root.startsWith(resolve(this.projectsRoot, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
           projects.push(project);
         }
         return project;
@@ -295,8 +418,8 @@ export class Monitor {
         service.logs.push({ id, label });
       };
       for (const config of configUsed) {
-        if (config.source === 'discovered' && isTaskPath(config.path, PROJECTS_ROOT)) continue;
-        const project: Project = { id: config.id, name: config.name, path: resolve(config.path), stack: config.stack, source: config.source ?? 'configured', temporary: config.path.startsWith(resolve(PROJECTS_ROOT, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
+        if (config.source === 'discovered' && isTaskPath(config.path, this.projectsRoot)) continue;
+        const project: Project = { id: config.id, name: config.name, path: resolve(config.path), stack: config.stack, source: config.source ?? 'configured', temporary: config.path.startsWith(resolve(this.projectsRoot, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
         const services = [...config.services].sort((a, b) => Number(a.kind === 'discovered' && !a.launchd) - Number(b.kind === 'discovered' && !b.launchd));
         const databases = services.filter(c => c.kind === 'database' && !c.launchd && c.port === undefined);
         const ownedPids = databases.length ? [...new Set(services.flatMap(c => descendants(launchPids.get(c.launchd ?? '') ?? 0, processes)))] : [];
@@ -327,7 +450,7 @@ export class Monitor {
           const endpoints = endpointsFor(listeners.filter(l => list.includes(l.pid)));
           const result = list.length && c.probe ? await probe(c.probe) : null;
           const service: Service = {
-            id: `${project.id}:${c.id}`, name: c.name, kind: c.kind, runtime: c.runtime,
+            id: `${project.id}:${c.id}`, name: c.name, kind: c.kind, runtime: c.runtime, ...(c.customName ? { customName: true } : {}),
             status: !list.length ? 'stopped' : result ? result.error ? 'unavailable' : 'responding' : endpoints.length ? 'listening' : 'running',
             pids: list, endpoints, ...metrics(list, processes), url: c.url ?? null, probe: result, logs: [],
           };
@@ -416,6 +539,20 @@ export class Monitor {
         service.status = 'running';
         if (!project.stack.includes(rt)) project.stack.push(rt);
       }
+      const composePaths = new Map<string, Promise<string | null>>();
+      for (const { workingDirectory, ...container } of compose) {
+        if (!workingDirectory.startsWith(this.projectsRoot + sep)) continue;
+        if (!composePaths.has(workingDirectory)) {
+          const directory = realpath(workingDirectory).then(async path => (await stat(path)).isDirectory() ? path : null);
+          composePaths.set(workingDirectory, directory.catch(() => null));
+        }
+        const directory = await composePaths.get(workingDirectory);
+        if (!directory) continue;
+        const project = await discoveredProject(directory);
+        if (!project) continue;
+        (project.containers ??= []).push(container);
+        if (!project.stack.includes('Docker Compose')) project.stack.push('Docker Compose');
+      }
       for (const project of projects) {
         for (const service of project.services.filter(s => s.kind === 'discovered')) {
           service.pids = [...new Set(service.pids)];
@@ -432,10 +569,15 @@ export class Monitor {
       const portGroups = new Map<string, Port>();
       for (const l of listeners) {
         const owner = assignments.get(l.pid);
-        const key = `${owner?.service.id ?? `pid-${l.pid}`}:${l.port}`;
+        const dockerProject = !owner && /^(?:com\.docker\.backend|docker-proxy)$/i.test(l.name)
+          ? projects.find(project => project.containers?.some(container =>
+              container.publishedTcp.some(binding => matchesPublishedTcp(binding, l.address, l.port))))
+          : undefined;
+        const project = owner?.project ?? dockerProject;
+        const key = `${owner?.service.id ?? (dockerProject ? `docker-${dockerProject.id}` : `pid-${l.pid}`)}:${l.port}`;
         let port = portGroups.get(key);
         if (!port) {
-          port = { id: key, port: l.port, addresses: [], scope: 'local', pids: [], process: l.name, projectId: owner?.project.id ?? null, projectName: owner?.project.name ?? null, serviceId: owner?.service.id ?? null, category: owner ? 'project' : /postgres|redis|mongod|mysql|docker/i.test(l.name) || l.pid === process.pid ? 'infrastructure' : 'system', temporary: owner?.project.temporary ?? false };
+          port = { id: key, port: l.port, addresses: [], scope: 'local', pids: [], process: l.name, projectId: project?.id ?? null, projectName: project?.name ?? null, serviceId: owner?.service.id ?? null, category: project ? 'project' : /postgres|redis|mongod|mysql|docker/i.test(l.name) || l.pid === process.pid ? 'infrastructure' : 'system', temporary: project?.temporary ?? false };
           portGroups.set(key, port);
         }
         if (!port.pids.includes(l.pid)) port.pids.push(l.pid);
@@ -443,7 +585,11 @@ export class Monitor {
         port.scope = scope(port.addresses);
       }
       this.logFiles = logFiles;
-      this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: INTERVAL_MS, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host };
+      const aiTools = summarizeAiTools(processes, args);
+      const chatgpt = aiTools.find(tool => tool.id === 'chatgpt')?.groups.map(group => ({
+        ...group, id: group.id === 'core' ? 'codex' as const : group.id,
+      })) ?? [];
+      this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
       if (this.onSnapshot) await this.onSnapshot(this.snapshot, configUsed);
     } catch (error) {
       this.snapshot = { ...this.snapshot, scanning: false, error: error instanceof Error ? error.message : 'Ошибка сбора состояния' };

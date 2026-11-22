@@ -1,5 +1,65 @@
 import { expect, test } from 'bun:test';
-import { descendants, parseListeners, parseProcesses, processTask } from '../src/scanner.ts';
+import { descendants, parseListeners, parseProcesses, processTask, summarizeAiTools } from '../src/scanner.ts';
+
+test('attributes AI process trees once, including a Gemini CLI launched from Codex', () => {
+  const bundle = '/Applications/ChatGPT.app/Contents';
+  const node = bundle + '/Resources/cua_node/bin/node';
+  const processes = parseProcesses([
+    '103 101 30 4096 00:10 /tmp/node',
+    '109 108 4 256 00:10 /usr/bin/python',
+    `100 1 2 1024 00:10 ${bundle}/MacOS/ChatGPT`,
+    `101 100 5 1024 00:10 ${bundle}/Resources/cua_node/bin/node_repl`,
+    `102 100 45 2048 00:10 ${bundle}/Frameworks/Codex (Aperitif Renderer)`,
+    `104 1 1 512 00:10 ${bundle}/Frameworks/chrome_crashpad_handler`,
+    `105 100 7 1024 00:10 ${bundle}/Resources/CodexCLI.app/Contents/MacOS/codex`,
+    '106 105 60 2048 00:10 /tmp/python3.15',
+    `107 105 40 4096 00:10 ${node}`,
+    '108 105 18 1024 00:10 /usr/bin/mcp-server',
+    '110 1 90 8192 00:10 /tmp/bun',
+    '111 1 90 8192 00:10 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '112 1 90 8192 00:10 /usr/local/bin/codex',
+    '113 112 1 256 00:10 /usr/local/bin/node',
+    '114 113 2 512 00:10 /usr/local/bin/node',
+    '115 1 3 1024 00:10 /Applications/Claude.app/Contents/MacOS/Claude',
+    '116 1 4 1024 00:10 /opt/homebrew/bin/ollama',
+    '117 1 4 1024 00:10 /usr/local/bin/grok',
+  ].join('\n'));
+  const args = new Map([
+    [106, 'python3.15 -m app.agent.mcp'],
+    [107, node + ' ./server.mjs'],
+    [113, 'node /opt/node_modules/@google/gemini-cli/dist/index.js'],
+  ]);
+  const tools = summarizeAiTools(processes, args);
+  expect(tools.map(tool => tool.id)).toEqual(['chatgpt', 'claude', 'gemini', 'grok', 'ollama']);
+  expect(tools[0]?.groups).toEqual([
+    { id: 'browser', processCount: 2, cpuPercent: 46, memoryBytes: 2560 * 1024 },
+    { id: 'mcp', processCount: 4, cpuPercent: 122, memoryBytes: 7424 * 1024 },
+    { id: 'repl', processCount: 2, cpuPercent: 35, memoryBytes: 5120 * 1024 },
+    { id: 'core', processCount: 3, cpuPercent: 99, memoryBytes: 10240 * 1024 },
+  ]);
+  expect(tools.find(tool => tool.id === 'gemini')?.groups.find(group => group.id === 'core')).toEqual(
+    { id: 'core', processCount: 2, cpuPercent: 3, memoryBytes: 768 * 1024 },
+  );
+  expect(summarizeAiTools(new Map(), args)).toEqual([]);
+});
+
+test('recognizes DeepSeek Harness app helpers and the dsh CLI as one tool', () => {
+  const bundle = '/Applications/DeepSeek Harness.app/Contents';
+  const processes = parseProcesses([
+    `120 1 5 4096 00:10 ${bundle}/MacOS/DeepSeek Harness`,
+    `121 120 2 2048 00:10 ${bundle}/Frameworks/DeepSeek Harness Helper (Renderer).app/Contents/MacOS/DeepSeek Harness Helper (Renderer)`,
+    `122 1 1 512 00:10 ${bundle}/Resources/runtime/cli/bin/dsh`,
+    '123 122 3 1024 00:10 /usr/local/bin/node',
+  ].join('\n'));
+  const tools = summarizeAiTools(processes, new Map());
+  expect(tools.map(tool => tool.id)).toEqual(['deepseek']);
+  expect(tools[0]?.groups).toEqual([
+    { id: 'browser', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
+    { id: 'mcp', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
+    { id: 'repl', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
+    { id: 'core', processCount: 4, cpuPercent: 11, memoryBytes: 7680 * 1024 },
+  ]);
+});
 
 test('recognizes task commands without matching paths, arguments or inline code', () => {
   for (const [command, kind, tool] of [

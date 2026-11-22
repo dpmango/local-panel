@@ -1,8 +1,9 @@
 import { resolve } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { Monitor } from './scanner.ts';
+import { parseArgs } from 'node:util';
+import { Monitor, probe } from './scanner.ts';
 import { LogError, projectLogs, tailLog } from './logs.ts';
 import type { ProjectConfig } from './types.ts';
 import { Store } from './store.ts';
@@ -11,7 +12,9 @@ import { HealthTracker } from './activity.ts';
 import { PanelError } from './errors.ts';
 import { SoftwareMonitor } from './software.ts';
 import { Notifications } from './notifications.ts';
+import { AiUsage, isAiUsagePeriod } from './usage.ts';
 import { localizeResponse, requestLocale } from './i18n.ts';
+import { suggestMonitoring } from './setup.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const SECURITY_HEADERS = {
@@ -50,13 +53,16 @@ export function validMutation(request: Request, token: string) {
   return request.headers.get('origin') === new URL(request.url).origin && actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export async function startServer(port = 8480, options: { dbPath?: string; seed?: ProjectConfig[]; softwareNetwork?: boolean } = {}) {
+export async function startServer(port = 8480, options: { dbPath?: string; seed?: ProjectConfig[]; softwareNetwork?: boolean; projectsRoot?: string } = {}) {
   const seed = options.seed ?? (() => JSON.parse(readFileSync(resolve(ROOT, 'projects.json'), 'utf8')) as ProjectConfig[]);
   await mkdir(resolve(ROOT, 'data'), { recursive: true });
-  const store = new Store(options.dbPath ?? resolve(ROOT, 'data/panel.sqlite'), seed);
+  const projectsRoot = options.projectsRoot ? await realpath(options.projectsRoot) : undefined;
+  if (projectsRoot && !(await stat(projectsRoot)).isDirectory()) throw new Error('Expected a directory for --projects-root');
+  const store = new Store(options.dbPath ?? resolve(ROOT, 'data/panel.sqlite'), seed, { projectsRoot });
   const controls = new Controls(store);
   const health = new HealthTracker(store.getOpenIssues());
   const notifications = new Notifications(store);
+  const aiUsage = new AiUsage();
   const csrfToken = randomBytes(32).toString('hex');
   const version = (await Bun.file(resolve(ROOT, 'package.json')).json()).version;
   let stopping = false;
@@ -76,7 +82,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
     snapshot.historySince = store.historySince;
     for (const project of snapshot.projects) project.lastSeenAt = store.getLastSeen(project.id);
     monitor.config = store.getConfigs();
-  });
+  }, store.getMonitoringSettings().intervalMs, projectsRoot);
   monitor.snapshot.projectOrder = store.getProjectOrder();
   const software = new SoftwareMonitor(store, () => ({ config: store.getConfigs(), snapshot: monitor.snapshot }), options.softwareNetwork ?? true, report => { void notifications.observeSoftware(report); });
   const refresh = () => { monitor.config = store.getConfigs(); monitor.snapshot.projectOrder = store.getProjectOrder(); void monitor.scan(); };
@@ -95,6 +101,11 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         if (!validMutation(request, csrfToken)) return json({ error: 'Сессия устарела или запрос пришёл с другого сайта. Обнови страницу.' }, 403);
         try {
           const input = await body(request);
+          if (request.method === 'PUT' && url.pathname === '/api/monitoring') {
+            const settings = store.saveMonitoringInterval(input?.intervalMs);
+            monitor.setIntervalMs(settings.intervalMs);
+            return json(settings);
+          }
           if (request.method === 'PUT' && url.pathname === '/api/notifications') {
             if (typeof input?.enabled !== 'boolean') throw new PanelError('Укажи enabled: true или false');
             return json(notifications.setEnabled(input.enabled));
@@ -108,6 +119,13 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
           if (request.method === 'PUT' && url.pathname === '/api/projects/order') {
             const registry = store.reorderProjects(input?.projectOrder, input?.revision);
             refresh(); return json(registry);
+          }
+          if (request.method === 'POST' && url.pathname === '/api/projects/setup') {
+            const config = store.getConfigs().find(project => project.id === input?.projectId);
+            const project = monitor.snapshot.projects.find(project => project.id === config?.id && project.path === config.path);
+            if (!config || !project) return json([]);
+            if (monitor.snapshot.error) return json([]);
+            return json(await suggestMonitoring(config, project, pids => monitor.setupProcesses(pids), probe));
           }
           if (request.method === 'PUT' && url.pathname === '/api/projects') {
             if (controls.busy(input?.project?.id)) throw new PanelError('Дождись завершения операции с проектом', 409);
@@ -132,8 +150,14 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
       if (url.pathname === '/health') return json({ ok: true, name: 'Local Panel', version });
       if (url.pathname === '/api/session') return json({ csrfToken, version });
       if (url.pathname === '/api/notifications') return json(notifications.report);
+      if (url.pathname === '/api/monitoring') return json(store.getMonitoringSettings());
       if (url.pathname === '/api/projects') return json(store.getRegistry());
       if (url.pathname === '/api/software') return json(software.report);
+      if (url.pathname === '/api/ai-usage') {
+        const period = url.searchParams.get('period') ?? 'month';
+        if (!isAiUsagePeriod(period)) return json({ error: 'Допустимы week, month, quarter и year' }, 400);
+        return json(aiUsage.reportValue(period));
+      }
       if (url.pathname === '/api/history') {
         const hours = Number(url.searchParams.get('hours') ?? 24);
         if (![1, 6, 24, 168, 720].includes(hours)) return json({ error: 'Допустимы 1, 6, 24 часа, 7 или 30 дней' }, 400);
@@ -169,11 +193,12 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
     error() { return json({ error: 'Внутренняя ошибка панели' }, 500); },
   });
   monitor.start();
-  void monitor.scan().then(() => { if (!stopping) software.start(); });
+  void monitor.scan(false).then(() => { if (!stopping) software.start(); });
   const stop = async () => {
     if (stopping) return;
     stopping = true;
     await software.stop();
+    aiUsage.stop();
     await monitor.stop();
     await notifications.close();
     await controls.close();
@@ -186,4 +211,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
   return { server, monitor, store, controls, software, notifications, stop };
 }
 
-if (import.meta.main) await startServer();
+if (import.meta.main) {
+  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { 'projects-root': { type: 'string' } } });
+  await startServer(8480, { projectsRoot: values['projects-root'] });
+}

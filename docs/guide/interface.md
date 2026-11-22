@@ -2,16 +2,28 @@
 
 ## Navigation and Overview
 
-- The header opens Overview, Projects, Ports, History, and Versions & CVE.
-- The gear opens Settings; the bell controls system notifications.
+- The header opens **Overview**, **Projects**, **Ports**, **AI**, **History**, and **Versions & CVE**. The active section is underlined along the bottom edge.
+- Connection status, system notifications, settings, and language are on the right.
 - The URL preserves the section, project, filters, log, and chart period.
 - Hidden tabs pause browser requests; server monitoring continues.
 
-Overview shows separate rankings for CPU and RAM, confirmed issues, versions, worker metrics, TCP listeners, and recent events. Select a project name in a ranking to open its processes, or select a summary to open the matching filter.
+Overview puts the CPU and RAM rankings side by side, with confirmed issues and CVEs beside them. The Monitoring section below shows worker tasks, TCP listeners, and recent events. Select a project in a ranking to open its processes, or select a summary to open the matching filter.
 
 Screenshots on this page use the [read-only demo workspace](./getting-started.md#try-the-demo).
 
 ![Overview showing CPU and RAM rankings for five projects, a failed health check, CVEs, worker tasks, ports, and events](../public/showcase/dashboard.jpg)
+
+## AI
+
+Open **AI** to see CPU, resident memory (RSS), and process counts for recognized local apps and command-line tools. ChatGPT / Codex separates browser, MCP, REPL, and core processes. Other tools show the groups that are running. DeepSeek Harness is recognized by its app helpers and the `dsh` CLI.
+
+**Token usage** sits above the process charts. It reads the local codeburn installation and switches between the last 7, 30, 90, and 365 days. Today’s tokens are shown separately. Each period includes the input/output/cache breakdown, the API-equivalent cost by tool, and the top three models with their share of all tokens. A daily calendar shows the last year and marks missing data with a dashed outline. The panel reads today from a live report and refreshes the local daily cache when it falls behind. The API equivalent is calculated from API rate cards, not from an actual invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; the panel warns when the installed version is older. Models without a codeburn price are counted but cost may be underestimated.
+
+The top charts break down total AI usage by tool. The percentages next to CPU and RSS compare those totals with the Mac's CPU capacity and installed RAM. The smaller bars in each tool's table show which process groups contribute most to that tool's CPU and memory.
+
+![AI token usage and resource tables showing ChatGPT / Codex, DeepSeek Harness, Claude, and Ollama with example values](../public/showcase/ai.jpg)
+
+For web chats in a regular browser, use the browser's task manager. See [how CPU and RSS are counted](./monitoring.md#resources-and-charts).
 
 ## Projects
 

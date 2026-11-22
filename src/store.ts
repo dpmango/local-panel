@@ -4,7 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { PanelError } from './errors.ts';
 import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts';
-import { resourceGroups } from './resources.ts';
+import { hasHostResourceData, projectHasWorkloads, resourceGroups } from './resources.ts';
+import { DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, type MonitoringInterval, type MonitoringSettings } from './types.ts';
 import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, ResourcePeaks, Snapshot } from './types.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -98,6 +99,12 @@ export class Store {
   saveSoftwareState(report: import('./software-types.ts').SoftwareReport) { this.setMeta('software', JSON.stringify({ ...report, checking: false })); }
   getNotificationState(): import('./types.ts').NotificationState | null { const value = this.meta('notifications'); return value ? JSON.parse(value) : null; }
   saveNotificationState(state: import('./types.ts').NotificationState) { this.setMeta('notifications', JSON.stringify(state)); }
+  getMonitoringSettings(): MonitoringSettings { return { intervalMs: Number(this.meta('monitoring_interval_ms') ?? DEFAULT_MONITORING_INTERVAL_MS) as MonitoringInterval }; }
+  saveMonitoringInterval(intervalMs: unknown): MonitoringSettings {
+    if (!MONITORING_INTERVALS.includes(intervalMs as MonitoringInterval)) throw new PanelError('Выбери интервал мониторинга: 1, 2, 5, 10 или 30 секунд');
+    this.setMeta('monitoring_interval_ms', String(intervalMs));
+    return this.getMonitoringSettings();
+  }
   getCveNotificationKeys(): string[] | null { const value = this.meta('notification_cves'); return value ? JSON.parse(value) : null; }
   saveCveNotificationKeys(keys: string[]) { this.setMeta('notification_cves', JSON.stringify(keys)); }
   getOpenIssues(): Issue[] { return Object.entries(this.baseline?.issues ?? {}).map(([id, issue]) => ({ ...issue, id, since: issue.since ?? this.historySince ?? new Date().toISOString() })); }
@@ -128,6 +135,11 @@ export class Store {
         if (project.services.some(s => s.launchd && labels.has(s.launchd))) throw new PanelError('Этот LaunchAgent уже связан с другим проектом', 409);
       }
       const previous = this.getConfigs().find(p => p.id === project.id);
+      for (const service of project.services) {
+        if (service.kind !== 'discovered') continue;
+        const before = previous?.services.find(item => item.id === service.id);
+        if (!before || before.kind !== 'discovered' || before.customName || before.name !== service.name) service.customName = true;
+      }
       const changes: string[] = [];
       if (previous) {
         if (!!previous.archived !== !!project.archived) changes.push(project.archived ? 'перемещён в архив' : 'возвращён из архива');
@@ -225,16 +237,17 @@ export class Store {
       this.discoveries(snapshot, now);
       const next: Baseline = { services: {}, issues: {}, resumedAt: snapshot.resumedAt ?? null };
       for (const project of snapshot.projects) {
-        if (project.status !== 'unknown') this.recordPeaks(project.id, project.cpuPercent, project.memoryBytes, now);
-        if (project.services.some(s => s.pids.length)) this.lastSeen.set(project.id, now);
+        const resourcesKnown = hasHostResourceData(project);
+        if (resourcesKnown) this.recordPeaks(project.id, project.cpuPercent, project.memoryBytes, now);
+        if (projectHasWorkloads(project)) this.lastSeen.set(project.id, now);
         for (const service of project.services) {
           next.services[service.id] = { projectId: project.id, name: service.name, status: service.status, pid: service.pids[0] ?? null, ports: JSON.stringify(service.endpoints.map(e => [e.port, [...e.addresses].sort()]).sort((a, b) => Number(a[0]) - Number(b[0]))) };
           for (const issue of service.issues ?? []) next.issues[issue.id] = { projectId: project.id, serviceId: service.id, level: issue.level, message: issue.message, since: issue.since };
         }
         const previous = this.lastSample.get(project.id);
         if (previous === undefined || now < previous || now - previous >= SAMPLE_INTERVAL) {
-          const groups = project.status === 'unknown' ? null : resourceGroups(project);
-          this.db.query('INSERT OR IGNORE INTO samples(project_id,name,at,cpu,memory,status,main_cpu,main_memory,background_cpu,background_memory) VALUES(?,?,?,?,?,?,?,?,?,?)').run(project.id, project.name, now, project.cpuPercent, project.memoryBytes, project.status, groups?.main.cpuPercent ?? null, groups?.main.memoryBytes ?? null, groups?.background.cpuPercent ?? null, groups?.background.memoryBytes ?? null);
+          const groups = resourcesKnown ? resourceGroups(project) : null;
+          this.db.query('INSERT OR IGNORE INTO samples(project_id,name,at,cpu,memory,status,main_cpu,main_memory,background_cpu,background_memory) VALUES(?,?,?,?,?,?,?,?,?,?)').run(project.id, project.name, now, project.cpuPercent, project.memoryBytes, resourcesKnown ? project.status : 'unknown', groups?.main.cpuPercent ?? null, groups?.main.memoryBytes ?? null, groups?.background.cpuPercent ?? null, groups?.background.memoryBytes ?? null);
           for (const service of project.services.filter(service => service.workerTasks)) {
             this.db.query('INSERT OR IGNORE INTO worker_samples(project_id,service_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?,?)').run(project.id, service.id, service.name, now, service.cpuPercent, service.memoryBytes, service.status);
           }

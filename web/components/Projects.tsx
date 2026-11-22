@@ -9,6 +9,7 @@ import { WorkerTasks } from './WorkerTasks.tsx';
 import { ProjectSoftware } from './Software.tsx';
 import { Logs } from './Logs.tsx';
 import type { ControlResult, PanelProps, Project, Service } from '../types.ts';
+import type { ComposeContainer, Port } from '../../src/types.ts';
 import { ApiError, errorMessage } from '../types.ts';
 
 type ControlAction = ControlResult['action'];
@@ -35,6 +36,46 @@ const controlActions = [
   ['restart', 'Перезапустить'],
 ] as const;
 
+const containerStates = {
+  running: ['Работает', 'good'],
+  stopped: ['Остановлен', 'muted'],
+  paused: ['На паузе', 'warning'],
+  restarting: ['Перезапускается', 'warning'],
+  unknown: ['Нет данных', 'muted'],
+} as const;
+const containerHealth = {
+  healthy: ['Проверка пройдена', 'good'],
+  unhealthy: ['Проверка не пройдена', 'error'],
+  starting: ['Проверка выполняется…', 'muted'],
+} as const;
+
+function ContainerRow(props: { container: ComposeContainer }) {
+  const status = () => containerStates[props.container.state];
+  return (
+    <article class="service-row service-row-rich">
+      <div class="service-main">
+        <strong>{props.container.service}</strong>
+        <div class="service-runtime">{props.container.name}</div>
+      </div>
+      <div class="service-facts">
+        <div class={`service-fact tone-${status()[1]}`}>{t(status()[0])}</div>
+        <Show when={props.container.health}>
+          {(health) => (
+            <div class={`service-fact tone-${containerHealth[health()][1]}`}>
+              {t(containerHealth[health()][0])}
+            </div>
+          )}
+        </Show>
+      </div>
+      <div class="service-facts">
+        <For each={props.container.publishedTcp}>
+          {(binding) => <div class="service-fact">{binding}</div>}
+        </For>
+      </div>
+    </article>
+  );
+}
+
 const projectStates = {
   running: ['Работает', 'good'],
   partial: ['Требует внимания', 'warning'],
@@ -54,14 +95,11 @@ const expectedStates = {
   get stopped() { return t("Должен быть выключен"); },
   get manual() { return t("Ручной режим"); },
 };
-const projectPorts = (project: Project | null) =>
-  [
-    ...new Set(
-      (project?.services || []).flatMap((service) =>
-        service.endpoints.map((endpoint) => endpoint.port)
-      )
-    ),
-  ].sort((a, b) => a - b);
+function projectPorts(project: Project, observedPorts: Port[] = []) {
+  const native = project.services.flatMap(service => service.endpoints.map(endpoint => endpoint.port));
+  const forwarded = observedPorts.filter(port => port.projectId === project.id && !port.serviceId).map(port => port.port);
+  return [...new Set([...native, ...forwarded])].sort((a, b) => a - b);
+}
 
 function ProjectSidebar(props: PanelProps) {
   const panel = props.panel;
@@ -418,13 +456,15 @@ function ProjectSidebar(props: PanelProps) {
                     </Show>
                     <div class="project-ports">
                       <For
-                        each={projectPorts(project)}
+                        each={projectPorts(project, panel.snapshot()?.ports)}
                         fallback={
-                          <span class="project-port">
-                            {project.services.some((service) => service.pids.length)
-                              ? t("Фоновый процесс")
-                              : t("Нет открытых портов")}
-                          </span>
+                          <Show when={!project.containers?.length}>
+                            <span class="project-port">
+                              {project.services.some((service) => service.pids.length)
+                                ? t("Фоновый процесс")
+                                : t("Нет открытых портов")}
+                            </span>
+                          </Show>
                         }
                       >
                         {(port) => <span class="project-port">:{port}</span>}
@@ -688,7 +728,7 @@ export function Projects(props: PanelProps) {
     } catch (error) {
       setControlError(true);
       setControlResult(
-        `${item.name} / ${component.name}: ${error instanceof ApiError && error.unknown ? t("результат операции неизвестен: подтверждение не получено. Проверьте состояние компонента и события в истории. Автоматического повтора не будет.") : errorMessage(error)}`
+        `${item.name} / ${component.name}: ${error instanceof ApiError && error.unknown ? t("результат операции неизвестен: подтверждение не получено. Проверьте состояние компонента и события в истории. Автоматического повтора не будет.") : t(errorMessage(error))}`
       );
       if (error instanceof ApiError && error.unknown) void panel.refreshSnapshot();
     } finally {
@@ -765,11 +805,13 @@ export function Projects(props: PanelProps) {
                     <span class="discovered-label">{selected().group}</span>
                   </Show>
                 </div>
-                <div class="project-totals">
-                  <span>
-                    {t("Портов: ")}<strong>{projectPorts(selected()).length}</strong>
-                  </span>
-                </div>
+                <Show when={projectPorts(selected(), panel.snapshot()?.ports).length || !selected().containers?.length}>
+                  <div class="project-totals">
+                    <span>
+                      {t("Портов: ")}<strong>{projectPorts(selected(), panel.snapshot()?.ports).length}</strong>
+                    </span>
+                  </div>
+                </Show>
                 <Show when={selected().issues?.length}>
                   <ul class="project-issues">
                     <For each={selected().issues}>
@@ -875,6 +917,16 @@ export function Projects(props: PanelProps) {
                   {t(controlResult())}
                 </div>
               </section>
+              <Show when={selected().containers?.length}>
+                <section class="services-section" aria-label="Docker Compose">
+                  <div class="section-heading"><h2>Docker Compose</h2></div>
+                  <div class="service-list">
+                    <For each={selected().containers}>
+                      {(container) => <ContainerRow container={container} />}
+                    </For>
+                  </div>
+                </section>
+              </Show>
             </>
           )}
         </Show>

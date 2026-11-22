@@ -10,7 +10,7 @@ import type {
   RetainedPeaks,
 } from '../lib/charts.ts';
 import { formatBytes, formatCpu, formatMoment, isFreshSnapshot } from '../lib/format.ts';
-import { resourceGroups } from '../../src/resources.ts';
+import { hasHostResourceData, resourceGroups } from '../../src/resources.ts';
 import {
   buildResourceChart,
   createHistoryData,
@@ -410,7 +410,7 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
   const current = createMemo(() => {
     const snapshot = props.panel.snapshot(),
       project = props.project();
-    return project && project.status !== 'unknown' && fresh() && snapshot?.scannedAt
+    return project && hasHostResourceData(project) && fresh() && snapshot?.scannedAt
       ? { ...project, groups: resourceGroups(project), observedAt: snapshot.scannedAt }
       : null;
   });

@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
-import { history, intervalMs, logs, registry, snapshot } from './fixtures.ts';
+import { history, intervalMs, logs, registry, snapshot, usage } from './fixtures.ts';
 import { software } from './software.ts';
 import type { NotificationReport } from '../../src/types.ts';
+import { isAiUsagePeriod } from '../../src/usage.ts';
 
 const root = resolve(import.meta.dir, '../..');
 const port = 8481;
@@ -40,6 +41,11 @@ export async function demoHandler(dist = resolve(root, 'dist')) {
       case '/api/history': return Response.json(history(searchParams));
       case '/api/logs': return Response.json(logs(searchParams));
       case '/api/software': return Response.json(software());
+      case '/api/ai-usage': {
+        const period = searchParams.get('period') ?? 'month';
+        if (!isAiUsagePeriod(period)) return Response.json({ error: 'Expected week, month, quarter or year.' }, { status: 400 });
+        return Response.json(usage(period));
+      }
     }
     if (pathname.startsWith('/demo/health/')) {
       const id = pathname.slice('/demo/health/'.length);

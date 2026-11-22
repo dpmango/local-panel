@@ -9,6 +9,10 @@ import ServiceManagement
     private var statusItem: NSStatusItem!
     private var updates: AnyCancellable?
     private var reopenObserver: NSObjectProtocol?
+    private var appearanceObserver: NSKeyValueObservation?
+    private var statusUpdateScheduled = false
+    private var statusImageKey: String?
+    private var statusTooltip: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -17,14 +21,18 @@ import ServiceManagement
             button.target = self
             button.action = #selector(togglePopover)
             button.setAccessibilityLabel("Local Panel")
+            // Do not observe the status button: setting its image/title emits effectiveAppearance
+            // KVO, so an observer on it re-enters updateStatus forever (measured at ~95% CPU).
+            // The application's appearance changes only when macOS changes the theme.
+            appearanceObserver = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.scheduleStatusUpdate() }
+            }
         }
         popover.behavior = .transient
         popover.animates = false
         popover.contentSize = NSSize(width: 480, height: 640)
         popover.contentViewController = NSHostingController(rootView: PanelMenuView(store: store))
-        updates = store.objectWillChange.sink { [weak self] in
-            DispatchQueue.main.async { self?.updateStatus() }
-        }
+        updates = store.objectWillChange.sink { [weak self] in self?.scheduleStatusUpdate() }
         reopenObserver = DistributedNotificationCenter.default().addObserver(
             forName: .init("local.local-panel.menu.show"), object: nil, queue: .main
         ) { [weak self] _ in Task { @MainActor in self?.showPopover() } }
@@ -32,15 +40,40 @@ import ServiceManagement
         updateStatus()
     }
 
+    // One refresh produces several @Published changes (scanning, snapshot, connection state, clock).
+    // Coalesce them into one status-item update per run-loop turn.
+    private func scheduleStatusUpdate() {
+        guard !statusUpdateScheduled else { return }
+        statusUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.statusUpdateScheduled = false
+            self.updateStatus()
+        }
+    }
+
     private func updateStatus() {
         guard let button = statusItem.button else { return }
+        let fresh = store.fresh
         let resources = store.resources
-        button.image = panelMenuImage(resources: resources, fresh: store.fresh)
-        let count = store.issues.isEmpty ? "" : " \(store.issues.count)"
-        button.title = count + (store.fresh ? (resources?.incomplete == false ? "" : " ?") : " —")
-        let description = panelMenuTooltip(resources: resources, notice: store.notice, issueCount: store.issues.count)
-        button.toolTip = description
-        button.setAccessibilityLabel(description)
+        let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let imageKey = panelStatusImageKey(resources: resources, fresh: fresh, dark: dark)
+        if imageKey != statusImageKey {
+            statusImageKey = imageKey
+            button.image = panelMenuImage(resources: resources, fresh: fresh, dark: dark)
+        }
+        let issueCount = fresh ? store.issues.count : 0
+        let count = issueCount > 0 ? " \(issueCount)" : ""
+        let title = count + (fresh && resources?.incomplete != false ? " ?" : "")
+        if button.title != title { button.title = title }
+        let description = panelMenuTooltip(resources: resources, notice: store.notice, issueCount: issueCount)
+        // Compare our own copy: AppKit may normalize toolTip, and re-setting it every second
+        // also re-publishes the accessibility label.
+        if statusTooltip != description {
+            statusTooltip = description
+            button.toolTip = description
+            button.setAccessibilityLabel(description)
+        }
     }
 
     @objc private func togglePopover() {
@@ -63,6 +96,7 @@ import ServiceManagement
 
     func applicationWillTerminate(_ notification: Notification) {
         store.stop()
+        appearanceObserver?.invalidate()
         if let reopenObserver { DistributedNotificationCenter.default().removeObserver(reopenObserver) }
     }
 }

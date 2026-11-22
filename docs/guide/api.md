@@ -6,9 +6,11 @@ Local JSON API for observing projects and managing explicitly enabled services. 
 | --- | --- |
 | Session and snapshot | `GET /api/session`, `GET /api/snapshot` |
 | Project catalog | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
+| Monitoring suggestions | `POST /api/projects/setup` with `{ projectId }` |
 | History and logs | `GET /api/history`, `GET /api/logs` |
 | Monitoring interval | `GET/PUT /api/monitoring` |
 | Service control | `POST /api/control` |
+| Tokens and cost | `GET /api/ai-usage` |
 | Versions and CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
 | Notifications | `GET/PUT /api/notifications`, `POST /api/notifications/test` |
 | Panel health | `GET /health` |
@@ -25,6 +27,8 @@ The dashboard reads existing snapshots, software reports, and events. It adds no
 - Runtime use requires a fresh matching service/PID. Lockfiles do not prove installation.
 - History supports process groups `main` and `background`. Group peaks can occur at different times and need not sum to the total peak. Old/mixed history without group evidence omits `groups`; data is not reconstructed.
 - The history hash parameter `actions=1` preserves the project-actions filter across navigation.
+- The AI view reads `aiTools` from the same snapshot. Each entry has a tool `id` and `groups` with `id` (`browser`, `mcp`, `repl`, or `core`), `processCount`, `cpuPercent`, and `memoryBytes` (summed RSS). The field is absent before collection and empty when no recognized tools are running. The view hides stale readings.
+- `GET /api/ai-usage?period=week|month|quarter|year` (default `month`) returns the cached codeburn report for the selected period: the last 7, 30, 90, or 365 days. The first read starts a background refresh; while `refreshing` or `status="loading"`, the client polls every 2 seconds, then once a minute. Each period has token totals, API-equivalent cost, calls, per-tool rows, and `models` with the top three models by tokens. `refreshedAt` reflects the selected period. Token totals include free models. `daily` contains known dates from the last 365 days. The panel refreshes the local cache when it falls behind and reads today from a live report. Missing dates have unknown usage. `costUSD` is a rate-card estimate, not an invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; older versions set `outdated`. Paths and session text are not returned.
 
 </details>
 

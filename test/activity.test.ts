@@ -46,3 +46,25 @@ test('intentional stop is quiet and a resume gap does not create an immediate fa
   expect(resumed.resumedAt).not.toBeNull();
   expect(resumed.issues).toEqual([]);
 });
+
+test('one-second monitoring preserves failure confirmation and changing interval is not a resume gap', async () => {
+  const root = await fixture();
+  const config: ProjectConfig[] = [{ id: 'p', name: 'P', path: root, stack: [], services: [{ id: 'worker', name: 'Worker', kind: 'worker', runtime: 'Bun', expected: 'running' }] }];
+  const snapshot = (running = false): Snapshot => ({ scannedAt: new Date().toISOString(), intervalMs: 1000, scanning: false, error: null, ports: [], projects: [{ id: 'p', name: 'P', path: root, stack: [], source: 'configured', temporary: false, status: running ? 'running' : 'stopped', cpuPercent: 0, memoryBytes: 0, services: [{ id: 'p:worker', name: 'Worker', kind: 'worker', runtime: 'Bun', status: running ? 'running' : 'stopped', pids: running ? [100] : [], endpoints: [], cpuPercent: 0, memoryBytes: 0, uptime: null, url: null, probe: null, logs: [] }] }] });
+  const tracker = new HealthTracker();
+  for (let at = 100000; at <= 115000; at += 1000) await tracker.enrich(snapshot(true), config, at);
+  for (let at = 116000; at < 126000; at += 1000) {
+    const state = snapshot();
+    await tracker.enrich(state, config, at);
+    expect(state.issues).toHaveLength(0);
+  }
+  const failed = snapshot();
+  await tracker.enrich(failed, config, 126000);
+  expect(failed.issues).toHaveLength(1);
+  const reconfigured = new HealthTracker();
+  const slow = snapshot(true); slow.intervalMs = 30000;
+  await reconfigured.enrich(slow, config, 100000);
+  const fast = snapshot(true);
+  await reconfigured.enrich(fast, config, 130000);
+  expect(fast.resumedAt).toBeNull();
+});

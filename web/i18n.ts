@@ -2,11 +2,11 @@ import { createSignal } from 'solid-js';
 import { locales, resolveLocale, translate, translateRendered, translateEvent, translateServiceName } from '../src/i18n.ts';
 import type { Locale } from '../src/i18n.ts';
 
-export const supportedLocales: ReadonlyArray<{ value: Locale; label: string }> = [
-  { value: 'en', label: 'English' }, { value: 'ru', label: 'Русский' },
-  { value: 'zh-CN', label: '简体中文' }, { value: 'de', label: 'Deutsch' },
-  { value: 'es', label: 'Español' }, { value: 'fr', label: 'Français' },
-  { value: 'ja', label: '日本語' }, { value: 'pt-BR', label: 'Português (Brasil)' },
+export const supportedLocales: ReadonlyArray<{ value: Locale; label: string; flag: string }> = [
+  { value: 'en', label: 'English', flag: '🇬🇧' }, { value: 'ru', label: 'Русский', flag: '🇷🇺' },
+  { value: 'zh-CN', label: '简体中文', flag: '🇨🇳' }, { value: 'de', label: 'Deutsch', flag: '🇩🇪' },
+  { value: 'es', label: 'Español', flag: '🇪🇸' }, { value: 'fr', label: 'Français', flag: '🇫🇷' },
+  { value: 'ja', label: '日本語', flag: '🇯🇵' }, { value: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
 ];
 
 export function initialLocale(languages: readonly string[], saved: string | null = null): Locale {
@@ -35,4 +35,4 @@ export function t(message: string | null | undefined, params?: Record<string, un
 }
 
 export const tEvent = (event: { kind: unknown; message: string }) => translateEvent(locale(), event.kind, event.message);
-export const tService = (service: { kind: string; name: string } | null | undefined) => service ? translateServiceName(locale(), service) : '';
+export const tService = (service: { kind: string; name: string; customName?: boolean } | null | undefined) => service ? translateServiceName(locale(), service) : '';

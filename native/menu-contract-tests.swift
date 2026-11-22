@@ -2,6 +2,7 @@ import Foundation
 
 @main struct MenuContractTests {
     static func main() throws {
+        try require(panelInterpolate("Open {0} on port {1}", parameters: ["0": "API {1} 🍵", "1": "3000"]) == "Open API {1} 🍵 on port 3000", "interpolation preserves placeholders inside names")
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let snapshots = try JSONDecoder().decode([String: PanelSnapshot].self, from: data)
         let now = panelDate("2026-11-13T09:00:00.000Z")!
@@ -32,6 +33,26 @@ import Foundation
         try require(worker.activeJobs.count == 8 && worker.activeJobs[0].pause?.reason == "comment_page", "all attempts and planned pause")
         try require(worker.queue?.oldestReady?.waitSeconds == 120, "queue wait remains sampled estimate")
         try require(!fresh.isFresh(at: now.addingTimeInterval(15)), "snapshot expires without a response")
+        let tooltip = panelMenuTooltip(resources: total, notice: nil, issueCount: 1)
+        try require(tooltip.contains("230%") && tooltip.contains("RSS"), "tooltip includes exact CPU and RAM metrics")
+        try require(panelMenuTooltip(resources: total, notice: "Stale sample", issueCount: 1) == "Local Panel — Stale sample",
+                    "stale tooltip hides the last recorded values")
+        try require(!panelMenuImage(resources: total, fresh: true, dark: true).isTemplate &&
+                    panelMenuImage(resources: total, fresh: false, dark: true).isTemplate,
+                    "fresh overflow keeps its colors and stale state uses system tint")
+        let statusKey = panelStatusImageKey(resources: total, fresh: true, dark: true)
+        try require(statusKey == panelStatusImageKey(resources: total, fresh: true, dark: true),
+                    "identical status geometry reuses one key")
+        try require(statusKey != panelStatusImageKey(resources: total, fresh: false, dark: true),
+                    "stale status uses a distinct key")
+        try require(statusKey != panelStatusImageKey(resources: total, fresh: true, dark: false),
+                    "appearance changes the status key")
+        let emptyResources = PanelResourceSummary(projects: [], host: fresh.host)
+        let stoppedResources = PanelResourceSummary(projects: [fresh.visibleProjects[0]], host: fresh.host)
+        try require(emptyResources.cpuPercent == nil && stoppedResources.cpuPercent == 0 &&
+                    panelStatusImageKey(resources: emptyResources, fresh: true, dark: true) !=
+                    panelStatusImageKey(resources: stoppedResources, fresh: true, dark: true),
+                    "known zero load removes the unknown dash")
         try require(!worker.isFresh(at: now.addingTimeInterval(31)), "worker expires independently")
         try require(!worker.queue!.isFresh(at: now.addingTimeInterval(61)), "queue expires independently")
         for key in ["stale", "future", "collectorError", "starting"] {
@@ -56,16 +77,20 @@ import Foundation
                     PanelResourceScale(value: nil, capacity: 800).hue == nil, "unavailable data has empty neutral rings")
         try require(PanelResourceScale(value: 50, capacity: nil).fraction == 0.5 &&
                     PanelResourceScale(value: 50, capacity: nil).hue == nil, "missing capacity keeps known fill with neutral color")
-        try require(PanelResourceScale(value: 50, capacity: 800).monochromeRings == [0.5, 0, 0] &&
-                    PanelResourceScale(value: 100, capacity: 800).monochromeRings == [1, 0, 0], "outer monochrome ring fills at one CPU core")
-        try require(PanelResourceScale(value: 200, capacity: 800).monochromeRings == [1, 0.5, 0] &&
-                    PanelResourceScale(value: 300, capacity: 800).monochromeRings == [1, 1, 0] &&
-                    PanelResourceScale(value: 450, capacity: 800).monochromeRings == [1, 1, 0.5] &&
-                    PanelResourceScale(value: 600, capacity: 800).monochromeRings == [1, 1, 1], "inner monochrome rings follow yellow/red thresholds")
-        try require(PanelResourceScale(value: 100, capacity: 1600).monochromeRings == [1, 0, 0] &&
-                    PanelResourceScale(value: 600, capacity: 1600).monochromeRings == [1, 1, 0] &&
-                    PanelResourceScale(value: 1200, capacity: 1600).monochromeRings == [1, 1, 1], "RAM base is one GiB, then host-aware warning levels")
-        try require(PanelResourceScale(value: 200, capacity: nil).monochromeRings == [1, 0, 0], "missing host does not invent warning levels")
+        let base = PanelResourceScale(value: 100, capacity: 800)
+        let green = PanelResourceScale(value: 200, capacity: 800)
+        let yellow = PanelResourceScale(value: 300, capacity: 800)
+        let red = PanelResourceScale(value: 600, capacity: 800)
+        try require(base.fraction == 1 && base.overflowFraction == 0 && base.overflowZone == nil,
+                    "one core fills the outer arc without changing its color")
+        try require(green.overflowFraction == 0.2 && green.overflowZone == .green &&
+                    yellow.overflowFraction == 0.4 && yellow.overflowZone == .yellow &&
+                    red.overflowFraction == 1 && red.overflowZone == .red, "overflow arc grows from base to red")
+        try require(PanelResourceScale(value: 600, capacity: 1600).overflowZone == .yellow &&
+                    PanelResourceScale(value: 1200, capacity: 1600).overflowZone == .red, "RAM uses host-aware thresholds")
+        let noCapacity = PanelResourceScale(value: 200, capacity: nil)
+        try require(noCapacity.fraction == 1 && noCapacity.overflowFraction == 0 && noCapacity.overflowZone == nil,
+                    "missing host keeps the base scale without inventing warning levels")
         let web = snapshots["web"]!.projects[0].services[0]
         try require(web.browserURL(for: 3048)?.absoluteString == "http://127.0.0.1:3048/dashboard", "frontend port preserves its configured local destination")
         try require(web.browserURL(for: 9999) == nil, "unregistered port is not opened")

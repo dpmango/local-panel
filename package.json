@@ -3,21 +3,24 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
+  "workspaces": ["docs-site"],
   "scripts": {
     "start": "bun src/server.ts",
     "build": "bun run typecheck && vite build && bun run build:menu",
     "build:notifications": "bun scripts/build-notifications.ts",
     "build:menu": "bun scripts/build-menu.ts",
     "dev": "vite build --watch",
+    "demo": "bun scripts/demo/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "demo": "bun scripts/demo/server.ts",
+    "verify": "bun run typecheck && bun test",
     "docs:dev": "NEXT_TELEMETRY_DISABLED=1 bun run --cwd docs-site dev",
     "docs:build": "bun scripts/build-docs.ts && bun run docs:check",
     "docs:check": "bun scripts/check-docs.ts",
     "docs:preview": "bun scripts/preview-docs.ts"
   },
   "dependencies": {
+    "@kobalte/core": "^0.13.14",
     "solid-js": "^1.9.19"
   },
   "devDependencies": {
@@ -25,7 +28,6 @@
     "vite": "^8.3.8",
     "vite-plugin-solid": "^2.11.16"
   },
-  "workspaces": [
-    "docs-site"
-  ]
+  "description": "A local macOS dashboard for development projects, processes, ports, and logs",
+  "license": "MIT"
 }

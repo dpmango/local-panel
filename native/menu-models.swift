@@ -18,12 +18,12 @@ private func panelCatalog(_ language: String) -> [String: String] {
 }
 private let panelEnglish = panelCatalog("en")
 private let panelTranslations = panelCatalog(panelLanguage)
+private let panelPlaceholder = try! NSRegularExpression(pattern: #"\{(\w+)\}"#)
 private let panelTemplates: [(String, NSRegularExpression, [String])] = panelEnglish.keys.filter { $0.contains("{") }.sorted {
     $0.count > $1.count
 }.compactMap { key in
-    let placeholder = try! NSRegularExpression(pattern: #"\{(\w+)\}"#)
     let source = key as NSString
-    let matches = placeholder.matches(in: key, range: NSRange(location: 0, length: source.length))
+    let matches = panelPlaceholder.matches(in: key, range: NSRange(location: 0, length: source.length))
     guard !matches.isEmpty else { return nil }
     var pattern = "^", cursor = 0, names: [String] = []
     for match in matches {
@@ -35,17 +35,26 @@ private let panelTemplates: [(String, NSRegularExpression, [String])] = panelEng
     return (key, try! NSRegularExpression(pattern: pattern), names)
 }
 
+func panelInterpolate(_ value: String, parameters: [String: String]) -> String {
+    let source = value as NSString
+    let result = NSMutableString(string: value)
+    for match in panelPlaceholder.matches(in: value, range: NSRange(location: 0, length: source.length)).reversed() {
+        let name = source.substring(with: match.range(at: 1))
+        if let replacement = parameters[name] { result.replaceCharacters(in: match.range, with: replacement) }
+    }
+    return result as String
+}
+
 func panelText(_ message: String) -> String {
     if panelLanguage == "ru" { return message }
     if let exact = panelTranslations[message] ?? panelEnglish[message] { return exact }
     let source = message as NSString
     for (key, pattern, names) in panelTemplates {
         guard let match = pattern.firstMatch(in: message, range: NSRange(location: 0, length: source.length)) else { continue }
-        var result = panelTranslations[key] ?? panelEnglish[key] ?? key
-        for (index, name) in names.enumerated() {
-            result = result.replacingOccurrences(of: "{" + name + "}", with: source.substring(with: match.range(at: index + 1)))
-        }
-        return result
+        let parameters = Dictionary(uniqueKeysWithValues: names.enumerated().map { index, name in
+            (name, source.substring(with: match.range(at: index + 1)))
+        })
+        return panelInterpolate(panelTranslations[key] ?? panelEnglish[key] ?? key, parameters: parameters)
     }
     return message
 }
@@ -67,9 +76,12 @@ struct PanelSnapshot: Decodable {
 
     private var orderedProjects: [PanelProject] {
         let order = projectOrder ?? []
+        // firstIndex(of:) inside the comparator made sorting quadratic; the map keeps it O(n log n).
+        var position: [String: Int] = [:]
+        for (index, id) in order.enumerated() where position[id] == nil { position[id] = index }
         return projects.filter { $0.hidden != true }.sorted {
-            let a = order.firstIndex(of: $0.id) ?? order.count
-            let b = order.firstIndex(of: $1.id) ?? order.count
+            let a = position[$0.id] ?? order.count
+            let b = position[$1.id] ?? order.count
             return a == b ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : a < b
         }
     }
@@ -124,17 +136,29 @@ struct PanelHost: Decodable {
 }
 
 struct PanelResourceScale {
+    enum OverflowZone { case green, yellow, red }
+
     let fraction: Double
     let hue: Double?
-
-    var monochromeRings: [Double] {
-        [fraction, min(1, max(0, (120 - (hue ?? 120)) / 60)), min(1, max(0, (60 - (hue ?? 120)) / 60))]
-    }
+    let overflowFraction: Double
+    let overflowZone: OverflowZone?
 
     init(value: Double?, capacity: Double?) {
         fraction = min(1, max(0, (value ?? 0) / 100))
-        guard let value, let capacity, capacity > 0 else { hue = nil; return }
+        guard let value, let capacity, capacity > 0 else {
+            hue = nil
+            overflowFraction = 0
+            overflowZone = nil
+            return
+        }
         let green = min(100, capacity / 8), yellow = capacity * 3 / 8, red = capacity * 3 / 4
+        if value > 100 {
+            overflowFraction = value >= red ? 1 : (value - 100) / (red - 100)
+            overflowZone = value >= red ? .red : value >= yellow ? .yellow : .green
+        } else {
+            overflowFraction = 0
+            overflowZone = nil
+        }
         if value <= green { hue = 120 }
         else if value <= yellow { hue = (120 - 60 * (value - green) / (yellow - green)).rounded() }
         else { hue = (60 - 60 * min(1, (value - yellow) / (red - yellow))).rounded() }
@@ -254,9 +278,20 @@ struct PanelPlannedWait: Decodable {
     let until: String?
 }
 
+// Every age label and freshness check asks for the same few ISO timestamps once per second.
+// ISO8601DateFormatter parsing costs far more than a dictionary lookup.
+private let panelDateCacheLock = NSLock()
+private var panelDateCache: [String: Date] = [:]
+
 func panelDate(_ value: String?) -> Date? {
     guard let value else { return nil }
-    return fractionalISO.date(from: value) ?? plainISO.date(from: value)
+    panelDateCacheLock.lock()
+    defer { panelDateCacheLock.unlock() }
+    if let cached = panelDateCache[value] { return cached }
+    guard let date = fractionalISO.date(from: value) ?? plainISO.date(from: value) else { return nil }
+    if panelDateCache.count >= 256 { panelDateCache.removeAll(keepingCapacity: true) }
+    panelDateCache[value] = date
+    return date
 }
 
 private let fractionalISO: ISO8601DateFormatter = {

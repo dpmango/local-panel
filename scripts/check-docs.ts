@@ -47,7 +47,7 @@ for (const path of pages.keys()) {
 if (pages.size !== registered.size) errors.push('Documentation languages must have matching page sets');
 
 for (const [path, page] of pages) {
-  for (const match of page.html.matchAll(/<(?:a|link|script|img)\b[^>]*\b(?:href|src)="([^"]+)"/g)) {
+  for (const match of page.html.matchAll(/<(?:a|link|script|img|video)\b[^>]*\b(?:href|src)="([^"]+)"/g)) {
     const href = match[1].replaceAll('&amp;', '&');
     const url = new URL(href, origin + path);
     if (url.origin !== origin) continue;

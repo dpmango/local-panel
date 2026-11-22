@@ -1,5 +1,14 @@
 import type { Project, Service } from './types.ts';
 
+export function projectHasWorkloads(project: Project): boolean {
+  return project.services.some(service => service.pids.length > 0) ||
+    (project.containers?.some(container => container.state !== 'stopped' && container.state !== 'unknown') ?? false);
+}
+
+export function hasHostResourceData(project: Project): boolean {
+  return project.status !== 'unknown' && (!project.containers?.length || project.services.some(service => service.pids.length > 0));
+}
+
 export function backgroundService(service: Service): boolean {
   return service.kind === 'discovered' &&
     service.expected === 'manual' &&

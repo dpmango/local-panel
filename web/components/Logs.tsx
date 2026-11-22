@@ -13,6 +13,7 @@ import {
 import { createStore, reconcile } from 'solid-js/store';
 import { formatMoment } from '../lib/format.ts';
 import { Icon } from './ui.tsx';
+import { SelectControl } from './SelectControl.tsx';
 import type { LogEntry, LogReport, PanelProps, Route, SourceLog } from '../types.ts';
 import { errorMessage } from '../types.ts';
 
@@ -321,25 +322,22 @@ export function Logs(props: PanelProps) {
       <div class="log-controls">
         <label class="source-field">
           <span class="field-label">{t("Источник")}</span>
-          <select
+          <SelectControl
             id="log-source"
-            aria-label={t("Источник логов")}
-            onChange={(event) => {
-              const sourceId = event.currentTarget.value,
-                service = sourceService(sourceId);
+            label={t("Источник логов")}
+            value={panel.route().sourceId}
+            onChange={(sourceId) => {
+              const service = sourceService(sourceId);
               panel.setRoute({ sourceId, ...(service ? { serviceId: service.id } : {}) });
             }}
-          >
-            <option value="" selected={!panel.route().sourceId}>
-              {t("Общий журнал проекта")}</option>
-            <For each={sources()}>
-              {(source) => (
-                <option value={source.id} selected={panel.route().sourceId === source.id}>
-                  {tService(sourceService(source.id))} / {source.label}
-                </option>
-              )}
-            </For>
-          </select>
+            options={[
+              { value: '', label: t("Общий журнал проекта") },
+              ...sources().map((source) => ({
+                value: source.id,
+                label: `${tService(sourceService(source.id))} / ${source.label}`,
+              })),
+            ]}
+          />
         </label>
         <label class="search-field log-search">
           <Icon name="search" />
@@ -355,20 +353,19 @@ export function Logs(props: PanelProps) {
         </label>
         <label class="level-field">
           <span class="sr-only">{t("Уровень строк")}</span>
-          <select
+          <SelectControl
             id="log-level"
-            aria-label={t("Уровень строк")}
+            label={t("Уровень строк")}
             value={panel.route().logLevel}
-            onChange={(event) =>
-              changeFilter(() =>
-                panel.setRoute({ logLevel: event.currentTarget.value as Route['logLevel'] })
-              )
+            onChange={(value) =>
+              changeFilter(() => panel.setRoute({ logLevel: value as Route['logLevel'] }))
             }
-          >
-            <option value="all">{t("Все уровни")}</option>
-            <option value="error">{t("Ошибки")}</option>
-            <option value="warning">{t("Предупреждения")}</option>
-          </select>
+            options={[
+              { value: 'all', label: t("Все уровни") },
+              { value: 'error', label: t("Ошибки") },
+              { value: 'warning', label: t("Предупреждения") },
+            ]}
+          />
         </label>
       </div>
       <div class="log-toolbar">

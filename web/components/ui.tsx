@@ -6,6 +6,8 @@ import { createMemo, Show } from 'solid-js';
 import { resourceMetrics } from '../lib/format.ts';
 
 const paths: Record<string, string> = {
+  'chevron-down': 'm5 8 5 5 5-5',
+  check: 'm4 10 4 4 8-8',
   external: 'M10 3h7v7M17 3l-9 9M7 3H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3',
   logs: 'M5 4h10v12H5zM8 8h4M8 11h4',
   settings: 'M7 3h6l1 3 3 1v6l-3 1-1 3H7l-1-3-3-1V7l3-1 1-3zm3 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6',

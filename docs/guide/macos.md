@@ -8,6 +8,16 @@ open "data/Local Panel Menu.app"
 
 The companion shows a menu bar icon and reads the existing panel snapshot. It does not start the server, perform a second scan, control services, or send notifications. It follows the macOS language.
 
+The top half of the circle shows project CPU and the bottom half shows project RAM (RSS). A full outer arc represents 100% of one logical core or 1 GiB of RAM. Above that mark, the inner arc grows and the half turns green, yellow at 37.5%, or red at 75% of the corresponding Mac resource. Hover over the icon to see exact values and their shares of the Mac's resources. A dash in the circle means the current load is unknown.
+
+![Local Panel menu bar icon on light and dark macOS backgrounds](../public/showcase/menu-bar.png)
+
+The video shows the indicator changing with demo data. Click the icon for the project summary shown below.
+
+[Watch the menu bar indicator change with project load](../public/showcase/menu-bar.mp4)
+
+![Native Local Panel popover with five demo projects and CPU and RAM totals](../public/showcase/menu-panel.png)
+
 Expand a project for components and worker metrics. Supported local web URLs open from port links; unknown or stale ports remain text. Hidden/archived projects are excluded from the summary totals.
 
 ## Start at login

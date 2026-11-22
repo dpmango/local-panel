@@ -1,118 +1,100 @@
-# Изменения
+# Changelog
 
-## 0.7.0 — 2026-11-15
+## 0.7.0 — Unreleased
 
-- В настройках можно выбрать интервал мониторинга 1, 2, 5, 10 или 30 секунд; выбор сохраняется для Mac, по умолчанию — 5 секунд, обнаружение процессов и портов выполняется не чаще раза в 10 секунд.
-- Интерфейс и сводка macOS переведены на восемь языков с автоматическим выбором; язык веб-панели можно изменить вручную, даты и числа используют локальные настройки.
-- Подготовлены английский README, статический сайт Fumadocs с русским и английским руководствами и браузерным поиском, лицензия MIT и обезличенная начальная конфигурация для установки на другом Mac.
-- Тесты, lint, проверка типов и сборка показываются отдельно; графики CPU/RAM разделяют основные и фоновые процессы, сохраняя общую нагрузку и прежнюю историю.
-- В сводке macOS многослойные кольца CPU/RAM показывают уровни нагрузки; задачи свёрнуты до счётчиков, подробности раскрываются строками.
+- Auto-configure monitoring for running components, then review suggested roles, HTTP checks, and worker heartbeats before saving.
+- Discover local Docker Compose services and see their state, health, and port ownership.
+- Choose a workspace folder at startup and set a persistent monitoring interval from 1 to 30 seconds.
+- Browse the web panel and macOS menu in eight languages, with keyboard-friendly menus and localized dates and numbers.
+- Read project CPU and RAM from a single menu bar icon, with color-coded load and exact values on hover.
+- Explore five sample projects in the read-only demo, with searchable English and Russian documentation.
+- See builds and test runs separately from services, with CPU and memory split between main services and background processes.
+- Browse large version catalogs without slowing resource updates. Failed package checks no longer postpone a full CVE scan.
+- Compare live CPU and resident memory by tool in the AI view, and find project health, monitoring, and history from a more compact dashboard and toolbar.
+- Compare token usage and the top three models over 7, 30, 90, or 365 days. The AI view and demo include free models and a daily calendar that marks dates with missing data.
+- Keep the macOS menu near idle instead of redrawing its menu bar icon in a loop, while resource data still refreshes every second.
 
 ## 0.6.0 — 2026-11-13
 
-- Сводка поддерживает штатный автозапуск при входе в macOS и стартует тихо, без раскрытия окна; отключение в системных настройках сохраняется.
-- Нативная сводка macOS: кольца CPU/RAM с уровнями нагрузки, фильтры, архив, задачи воркеров и Liquid Glass; компактные компоненты отделены, строки раскрываются целиком, веб-порты открываются в браузере.
-- Временные копии из work/tasks исключены из автообнаружения; действия с проектами подробно записываются и сохраняются в истории с отдельным фильтром.
-- В обзоре CPU и RAM по умолчанию видны пять проектов; остальные раскрываются отдельной кнопкой в каждом списке.
-- Названия приложений и пути с кириллицей отображаются читаемым текстом вместо последовательностей байтов.
-- Дочерние базы показываются отдельно с собственными ресурсами и логами без двойного учёта; у остановленных служб настроенная HTTP-проверка больше не выглядит отсутствующей.
-
-- Журнал распознаёт время PostgreSQL, объединяет подробности ошибок и показывает актуальные предупреждения фонового сборщика; ограничение хвоста указано явно.
-- Для пакетов показаны обновления текущей ветки отдельно от новых major-версий; пропущенные проверки возобновляются автоматически и не ждут медленные источники CVE.
-- Требования Go учитывают минимальную версию и отдельно показывают рекомендуемый компилятор; более новая версия больше не вызывает ложное расхождение.
-- Системные уведомления приходят от Local Panel с иконкой панели; кнопка проверки убрана из шапки.
-- Уведомления CVE приходят только для критических уязвимостей; неизвестные и остальные уровни пропускаются.
-- Каталог по умолчанию показывает все версии; запущенные среды с CVE и зависимости с CVE из lock-файлов разделены на счётчики с фильтрами и видны в шапке панели.
-- При потере связи кольца нагрузки и признак использования версий больше не показывают устаревшие данные как текущие; фильтр действий истории сохраняется в адресе страницы.
-- Проверки публичных и частных зависимостей больше не смешиваются; сохранённая панель запускается без стартового файла проектов, а сборка уведомлений восстанавливает повреждённую подпись.
+- Start the macOS menu quietly at login and see resource levels, worker activity, and archived projects.
+- See background databases and their logs without counting their resource use twice.
+- Browse project changes in History and read log timestamps and error details from PostgreSQL.
+- Distinguish routine package updates from major upgrades and minimum Go versions from recommended toolchains.
+- Get critical-only CVE notifications and separate filters for running software and lockfile dependencies.
+- Keep stale resource and version data out of current views after a connection loss.
 
 ## 0.5.1 — 2026-11-12
 
-- Системные уведомления сообщают о новых совпадениях CVE у установленных программ и зависимостей; повторные проверки и перезапуски не дублируют баннеры.
+- Get system notifications about newly matched vulnerabilities without duplicate alerts after restarts.
 
 ## 0.5.0 — 2026-11-12
 
-- Адрес страницы сохраняет раздел, выбранный проект, источник логов, фильтры и периоды графиков; работают прямые ссылки, перезагрузка и «Назад / Вперёд».
-- Интерфейс перенесён на Solid: значения и строки обновляются без полной замены блоков; внешний вид и функции панели сохранены.
-- В проектах по умолчанию показаны только активные; иконки фильтра находятся в шапке рядом с поиском, отдельная кнопка архива показывает только архивированные проекты.
-- История и логи загружаются при нескольких открытых страницах панели: обновления больше не удерживают постоянные соединения и не блокируют остальные запросы.
+- Share links to selected projects, logs, filters, and chart periods.
+- Keep project and log views responsive as data updates, including when several tabs are open.
+- Show active projects by default and open archived projects from a separate filter.
 
 ## 0.4.6 — 2026-11-12
 
-- Кольца нагрузки заполняются при одном ядре CPU и 1 ГБ RAM, затем плавно меняют цвет от зелёного к красному с учётом ресурсов Mac; рядом показано фактическое потребление.
+- Show actual CPU and memory use next to resource rings that reflect the Mac's capacity.
 
 ## 0.4.5 — 2026-11-12
 
-- Системные уведомления о новых проблемах приходят при скрытой или закрытой вкладке; общая настройка Mac сохраняется, рядом с колокольчиком доступна проверка баннера.
+- Get optional macOS notifications with the browser tab closed and send a test notification from the panel.
 
 ## 0.4.4 — 2026-11-12
 
-- Для Homebrew расширены проверки NVD, официальных бюллетеней и OSV; результаты появляются постепенно и сохраняются, новые источники проверяются без ожидания суточного цикла.
-- В проектах доступны фильтры активных и всех проектов; проекты можно архивировать и вернуть из режима «Все, включая архив».
-- В окне настроек проекта доступно удаление из панели с подтверждением; файлы и службы проекта сохраняются.
-- При чтении старых строк прокрутка сохраняется; кнопка «К новым строкам» показывает число непрочитанных записей, а автопрокрутка работает только у нижнего края журнала.
-- Удалены кнопка и отдельный режим компактного обзора проектов.
-- У компактных графиков воркера доступен выбор периода от часа до месяца; выбранный период сохраняется при обновлении данных.
-
-- В скрытых вкладках автообновление приостанавливается и возобновляется при возврате; фоновый мониторинг и запись истории продолжаются.
+- Show Homebrew advisories progressively, with coverage from upstream sources, NVD, and OSV.
+- Archive and restore projects, or remove them from the panel while retaining their files.
+- Keep your place in logs and jump to unread entries when ready.
+- Choose a period for worker charts. Hidden browser tabs pause updates while the panel keeps recording.
 
 ## 0.4.3 — 2026-11-12
 
-- Проверки NVD выполняются в общей очереди и повторяются после ограничения частоты, чтобы временный лимит не оставлял пакеты без результата.
-- При обновлении неизменившихся логов список и положение прокрутки сохраняются; переход к новым строкам срабатывает только при изменении записей.
-- У совпадений CVE показаны числовые баллы CVSS, версия шкалы и источник; недостающие оценки дополняются из NVD, а отсутствие данных явно отмечается.
-- В сайдбаре и списке процессов CPU и RAM показаны компактным сдвоенным кольцом с цифрами; шкалы отражают долю ресурсов всего Mac, подробности доступны при наведении.
+- Retry rate-limited NVD checks and show CVSS scores with their sources.
+- Keep log scroll position when entries are unchanged.
+- See CPU and memory use in the project sidebar and component list.
 
 ## 0.4.2 — 2026-11-12
 
-- Подключены проверки CVE Bun и дополнительных Homebrew-пакетов; исправлены ошибки версий Python и крупных ответов PyPI, локальные пакеты больше не выдают ложную ошибку проверки.
-- Поиск проектов в сайдбаре открывается кнопкой с лупой; подсказка о перетаскивании убрана.
-- В блоке воркера появились компактные графики его собственного CPU и памяти за последний час; отдельные замеры сохраняются между перезапусками панели.
-
-- На вкладке «Порты» сначала показаны проекты, затем инфраструктура и система; внутри категорий порты идут по возрастанию.
+- Extend Bun and Homebrew advisory coverage and improve Python package checks.
+- Save hourly worker CPU and memory graphs across panel restarts.
+- Sort listening ports into project, infrastructure, and system groups.
 
 ## 0.4.1 — 2026-11-12
 
-- Нагрузку CPU и памяти можно посмотреть за 7 дней в карточке проекта и истории; графики показывают часовые средние и пики.
-- У компонентов без настроенной активности показан только её статус, без повторяющегося пояснения и пустых дат.
+- View seven days of CPU and memory history with hourly averages and peaks.
 
 ## 0.4.0 — 2026-11-12
 
-- История CPU и памяти хранится 30 дней; месячный период доступен в карточке проекта и истории с часовыми средними и пиками.
-- Главная страница сравнивает потребление проектов по CPU и RAM и показывает их долю в общей нагрузке.
-- Виджеты объединяют проблемы, CVE и обновления, задачи воркеров, порты и последние события с переходами к подробностям.
+- View 30 days of resource history and compare projects by CPU and memory.
+- Open problems, advisories, worker activity, ports, and recent events from the dashboard.
 
 ## 0.3.2 — 2026-11-12
 
-- Автоматически обнаруженные процессы отделены от основных служб и свёрнуты по умолчанию; в заголовке видны число записей и активных процессов.
-- Дубли основных служб исключены из автоматически обнаруженных процессов; CPU и память проекта учитывают каждый процесс один раз.
-- Задачи воркера собраны в общий блок со статусом, очередью и причинами ожидания; встроенная справка объясняет показатели и помогает понять, когда проверять логи.
-- Страница версий показывает используемые среды первыми, сворачивает остальные установки и позволяет фильтровать каталог по сводке; источники и описание CVE открываются отдельно.
-- В карточках проектов запуск, локальные требования, CI и деплой собраны в общую таблицу с подсветкой распознанных расхождений.
+- Group automatically discovered processes without double-counting configured services.
+- Inspect worker tasks, queue status, and reasons for waiting in one place.
+- Filter software by running versions and advisory matches.
+- Compare runtime requirements across local development, CI, and deployment.
 
 ## 0.3.1 — 2026-11-11
 
-- В карточке воркера видны длительность активных попыток, последний подтверждённый прогресс и оценка ожидания самой старой готовой задачи.
-- Плановые паузы и ограничения очереди показаны отдельно; устаревший снимок или снимок другого процесса не выдаётся за текущее состояние.
+- Show worker attempts, confirmed progress, and the oldest ready job for a compatible worker.
+- Distinguish scheduled pauses and stale snapshots from current queue activity.
 
 ## 0.3.0 — 2026-11-11
 
-- В обзоре проекта и истории появились интерактивные графики CPU и RAM с диапазоном замеров и отметками пиков.
-- Максимальное потребление CPU и памяти сохраняется с временем рекорда и остаётся доступным после перезапуска и очистки суточной истории.
-- Фоновые процессы без открытых портов обнаруживаются автоматически и сохраняются в каталоге после остановки и перезапуска.
-- Добавлена вкладка локальных версий, доступных обновлений и известных уязвимостей с источниками и датой проверки.
-- В проектах видны версии работающих сред, требования локальной настройки, CI и Docker/деплоя, а также зависимости из lock-файлов.
-- Проекты можно перетаскивать в обычном и компактном списках; выбранный порядок сохраняется после обновления страницы и перезапуска панели.
+- View interactive CPU and memory charts with persistent peaks.
+- Discover background processes without listening ports and retain them after they stop.
+- Inspect installed versions, updates, and known vulnerabilities.
+- Reorder projects and keep the order after restart.
 
 ## 0.2.0 — 2026-11-11
 
-- Статусы учитывают heartbeat, успешные задания, ожидаемую остановку и перерывы наблюдения.
-- Добавлены история за сутки, графики ресурсов и события изменения состояния.
-- Журнал объединяет компоненты проекта, сохраняет многострочные ошибки и позволяет копировать или экспортировать записи.
-- Проекты и компоненты настраиваются в браузере; доступны избранное, группы, скрытие и постоянный каталог обнаруженных проектов.
-- Добавлены компактный обзор, счётчик проблем во вкладке и уведомления по желанию пользователя.
-- Проверенные пользовательские службы можно запускать, останавливать и перезапускать с подтверждением и записью результата.
+- Monitor heartbeats and successful tasks with optional alerts and configurable expected states.
+- View resource history, state changes, and combined project logs.
+- Organize projects with groups, favorites, and visibility settings.
+- Start, stop, and restart verified user services with confirmation.
 
 ## 0.1.0 — 2026-11-11
 
-- Первая локальная панель проектов, TCP-портов, ресурсов процессов и логов.
+- First local dashboard for macOS projects, TCP ports, process resources, and logs.

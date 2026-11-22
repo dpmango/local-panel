@@ -1,11 +1,13 @@
 import { t, locale } from "./i18n.ts";
 import {
   ApiError,
+  DEFAULT_MONITORING_INTERVAL_MS,
   errorMessage,
   type Panel,
   type Snapshot,
   type Registry,
   type SoftwareReport,
+  type AiUsageReport,
   type Notice,
   type ConfirmOptions,
   type NotificationReport,
@@ -17,7 +19,9 @@ import {
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { createRouter } from './router.ts';
-import { filterProjects, readPreference, savePreference } from './lib/format.ts';
+import { filterProjects, isFreshSnapshot, readPreference, savePreference } from './lib/format.ts';
+import { buildCatalog } from './lib/software.ts';
+import { summarizeSecurity } from './lib/dashboard.ts';
 
 export function createPanel(): Panel {
   const router = createRouter({ projectId: readPreference('project') });
@@ -25,7 +29,8 @@ export function createPanel(): Panel {
     snapshot: Snapshot | null;
     registry: Registry | null;
     software: SoftwareReport | null;
-  }>({ snapshot: null, registry: null, software: null });
+    aiUsage: AiUsageReport | null;
+  }>({ snapshot: null, registry: null, software: null, aiUsage: null });
   const [visible, setVisible] = createSignal(!document.hidden);
   const [now, setNow] = createSignal(Date.now());
   const [connected, setConnected] = createSignal(false);
@@ -33,6 +38,8 @@ export function createPanel(): Panel {
   const [csrfToken, setCsrfToken] = createSignal('');
   const [sessionError, setSessionError] = createSignal('');
   const [softwareError, setSoftwareError] = createSignal('');
+  const [aiUsageError, setAiUsageError] = createSignal('');
+  const [monitoringPending, setMonitoringPending] = createSignal(false);
   const [notice, setNotice] = createSignal<Notice | null>(null);
   const [editor, setEditor] = createSignal<string | null | undefined>(undefined);
   const [confirmation, setConfirmation] = createSignal<ConfirmOptions | null>(null);
@@ -41,11 +48,23 @@ export function createPanel(): Panel {
   const lifetime = new AbortController();
   let softwareTimer: ReturnType<typeof setTimeout> | undefined;
   let softwareController: AbortController | null = null;
+  let aiUsageTimer: ReturnType<typeof setTimeout> | undefined;
+  let aiUsageController: AbortController | null = null;
   let snapshotController: AbortController | null = null;
   let registryRequest: Promise<Registry> | undefined;
   let softwareGeneration = 0;
   let confirmationResolve: ((accepted: boolean) => void) | undefined;
   let confirmationFocus: HTMLElement | null = null;
+  const monitoringInterval = createMemo(() => data.snapshot?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS);
+  const softwareFresh = createMemo(() => isFreshSnapshot(data.snapshot, now()));
+  const softwareMinute = createMemo(() => Math.floor(now() / 60000));
+  const softwareCatalog = createMemo(() => {
+    if (!data.software) return null;
+    // Старение проверок обновляем раз в минуту, отдельно от секундных метрик CPU/RAM.
+    softwareMinute();
+    return buildCatalog(data.software, data.snapshot, undefined, softwareFresh());
+  });
+  const security = createMemo(() => summarizeSecurity(softwareCatalog()));
 
   async function api<Path extends string>(
     path: Path,
@@ -208,6 +227,29 @@ export function createPanel(): Panel {
     }
   }
 
+  async function refreshAiUsage() {
+    clearTimeout(aiUsageTimer);
+    if (!visible() || router.route().view !== 'ai' || aiUsageController) return;
+    const controller = new AbortController();
+    aiUsageController = controller;
+    try {
+      const report = await api(`/api/ai-usage?period=${router.route().usagePeriod}`, { signal: controller.signal });
+      setData('aiUsage', reconcile(report));
+      setAiUsageError('');
+    } catch (error) {
+      if (!controller.signal.aborted) setAiUsageError(errorMessage(error));
+    } finally {
+      if (aiUsageController !== controller) return;
+      aiUsageController = null;
+      clearTimeout(aiUsageTimer);
+      if (!visible() || router.route().view !== 'ai' || lifetime.signal.aborted) return;
+      const report = data.aiUsage;
+      const pending = report?.refreshing || report?.status === 'loading';
+      const delay = pending ? 2000 : aiUsageError() || report?.errorCode ? 30000 : 60000;
+      aiUsageTimer = setTimeout(() => void refreshAiUsage(), delay);
+    }
+  }
+
   function notify(text: string, error = false) {
     setNotice(text ? { text, error } : null);
   }
@@ -319,6 +361,28 @@ export function createPanel(): Panel {
     }
   }
 
+  async function changeMonitoringInterval(intervalMs: number) {
+    if (monitoringPending()) return;
+    setMonitoringPending(true);
+    try {
+      const settings = await api('/api/monitoring', { method: 'PUT', body: { intervalMs } });
+      if (data.snapshot) setData('snapshot', 'intervalMs', settings.intervalMs);
+      notify(t("Интервал мониторинга сохранён для этого Mac."));
+    } catch (error) {
+      notify(errorMessage(error), true);
+      await refreshSnapshot();
+    } finally {
+      setMonitoringPending(false);
+    }
+  }
+
+  createEffect(() => {
+    const intervalMs = monitoringInterval();
+    if (!visible()) return;
+    const timer = setInterval(() => void refreshSnapshot(), intervalMs);
+    onCleanup(() => clearInterval(timer));
+  });
+
   createEffect(
     on(
       () => router.route().view,
@@ -328,6 +392,24 @@ export function createPanel(): Panel {
       }
     )
   );
+
+  createEffect(on(
+    () => [router.route().view, router.route().usagePeriod, visible()] as const,
+    ([view, _usagePeriod, visible]) => {
+      if (view !== 'ai' || !visible) {
+        aiUsageController?.abort();
+        aiUsageController = null;
+        clearTimeout(aiUsageTimer);
+        return;
+      }
+      void refreshAiUsage();
+      onCleanup(() => {
+        aiUsageController?.abort();
+        aiUsageController = null;
+        clearTimeout(aiUsageTimer);
+      });
+    }
+  ));
 
   createEffect(() => {
     if (visible()) {
@@ -340,6 +422,9 @@ export function createPanel(): Panel {
       softwareController?.abort();
       softwareController = null;
       clearTimeout(softwareTimer);
+      aiUsageController?.abort();
+      aiUsageController = null;
+      clearTimeout(aiUsageTimer);
     }
   });
 
@@ -348,10 +433,14 @@ export function createPanel(): Panel {
     snapshotController = null;
     softwareController?.abort();
     softwareController = null;
+    aiUsageController?.abort();
+    aiUsageController = null;
+    clearTimeout(aiUsageTimer);
     setNotice(null);
     void refreshSnapshot();
     void refreshSoftware();
     void refreshNotifications();
+    if (router.route().view === 'ai') void refreshAiUsage();
   }, { defer: true }));
 
   onMount(() => {
@@ -369,19 +458,16 @@ export function createPanel(): Panel {
     const clock = setInterval(() => {
       if (visible()) setNow(Date.now());
     }, 1000);
-    const fallback = setInterval(() => {
-      if (visible()) void refreshSnapshot();
-    }, 5000);
     document.addEventListener('visibilitychange', visibility);
     onCleanup(() => {
       clearInterval(clock);
-      clearInterval(fallback);
       document.removeEventListener('visibilitychange', visibility);
     });
   });
   onCleanup(() => {
     lifetime.abort();
     clearTimeout(softwareTimer);
+    clearTimeout(aiUsageTimer);
     answerConfirmation(false);
   });
 
@@ -392,6 +478,11 @@ export function createPanel(): Panel {
     snapshot: () => data.snapshot,
     registry: () => data.registry,
     software: () => data.software,
+    aiUsage: () => data.aiUsage,
+    aiUsageError,
+    refreshAiUsage,
+    softwareCatalog,
+    security,
     softwareError,
     visible,
     now,
@@ -423,5 +514,7 @@ export function createPanel(): Panel {
     notificationReport,
     notificationPending,
     changeNotifications,
+    monitoringPending,
+    changeMonitoringInterval,
   };
 }

@@ -2,6 +2,7 @@ import { t } from "../i18n.ts";
 import {
   For,
   Show,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -10,6 +11,7 @@ import {
   onMount,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { SelectControl } from './SelectControl.tsx';
 import type { Accessor, JSX } from 'solid-js';
 import { errorMessage } from '../types.ts';
 import type {
@@ -23,7 +25,11 @@ import type { CatalogItem, CatalogUsage, MatrixFact } from '../lib/software.ts';
 
 type PackageActions = { onOpen: (item: CatalogItem) => void; onProject: (id: string) => void };
 type PackageItemProps = { item: Accessor<CatalogItem> };
-type PackageTableProps = PackageActions & { items: Accessor<CatalogItem[]>; label: string };
+type PackageTableProps = PackageActions & {
+  items: Accessor<CatalogItem[]>;
+  label: string;
+  resetKey?: string;
+};
 type PackageFamilyProps = PackageActions & {
   packages: Accessor<CatalogItem[]>;
   expanded: Accessor<boolean>;
@@ -45,7 +51,6 @@ import { formatMoment } from '../lib/format.ts';
 import {
   RUNTIMES,
   SEVERITY,
-  buildCatalog,
   selectCatalog,
   securityStatus,
   updateInfo,
@@ -56,7 +61,8 @@ import {
   maxScore,
 } from '../lib/software.ts';
 
-const PAGE = 30;
+const PACKAGE_BATCH = 100;
+const PACKAGE_OVERSCAN = 5;
 const filters: [SoftwareFilter, string][] = [
   ['all', 'Все состояния'],
   ['active-risk', 'Запущенные среды с CVE'],
@@ -117,11 +123,17 @@ function ProjectLink(props: { project: CatalogUsage; onProject: (id: string) => 
   );
 }
 
-function PackageRow(props: PackageItemProps & PackageActions) {
+function PackageRow(props: PackageItemProps & PackageActions & {
+  rowIndex?: number;
+  observe?: (row: HTMLTableRowElement) => void;
+}) {
   const item = () => props.item();
   const update = createMemo(() => updateInfo(item()));
   return (
     <tr
+      ref={(row) => props.observe?.(row)}
+      data-package-key={item().key}
+      aria-rowindex={props.rowIndex}
       classList={{ 'software-row-used': item().used }}
       onClick={(event) => {
         if (event.target instanceof Element && !event.target.closest('button,a'))
@@ -184,31 +196,189 @@ function PackageRow(props: PackageItemProps & PackageActions) {
   );
 }
 
-function PackageTable(props: PackageTableProps) {
-  const byKey = createMemo(() => new Map(props.items().map((item) => [item.key, item])));
+function packageIndexAt(offsets: number[], top: number) {
+  let first = 0;
+  let last = offsets.length - 2;
+  while (first < last) {
+    const middle = Math.ceil((first + last) / 2);
+    if (offsets[middle] <= top) first = middle;
+    else last = middle - 1;
+  }
+  return first;
+}
+
+function PackageTableSpacer(props: { height: number }) {
   return (
-    <div class="software-table-scroll" tabindex="0" role="region" aria-label={props.label}>
-      <table class="software-table">
-        <thead>
-          <tr>
-            <For each={['Пакет', 'Используется в', 'Установлено / lock', 'Обновление', 'CVE']}>
-              {(label) => <th scope="col">{t(label)}</th>}
+    <tr class="software-table-spacer" aria-hidden="true">
+      <td colspan="5" style={{ height: `${props.height}px` }} />
+    </tr>
+  );
+}
+
+function PackageTable(props: PackageTableProps) {
+  let root!: HTMLDivElement, head!: HTMLTableSectionElement;
+  const virtual = props.resetKey !== undefined;
+  const [limit, setLimit] = createSignal(PACKAGE_BATCH);
+  const [viewport, setViewport] = createSignal({ top: 0, height: 0 });
+  const [width, setWidth] = createSignal(0);
+  const [heights, setHeights] = createSignal(new Map<string, number>());
+  const [focused, setFocused] = createSignal<string>();
+  let observer: ResizeObserver | undefined;
+
+  const byKey = createMemo(() =>
+    new Map(props.items().map((item, index) => [item.key, { item, index }]))
+  );
+  const keys = createMemo(() => [...byKey().keys()].slice(0, virtual ? limit() : undefined));
+  const offsets = createMemo(() => {
+    const result = [0];
+    const estimate = width() > 0 && window.matchMedia('(max-width: 700px)').matches ? 240 : 70;
+    const measured = heights();
+    for (const key of keys())
+      result.push(result[result.length - 1] + (measured.get(key) ?? estimate));
+    return result;
+  });
+  const visible = createMemo(() => {
+    const all = keys();
+    if (!virtual) return all;
+    const { top, height } = viewport();
+    const positions = offsets();
+    const start = Math.max(0, packageIndexAt(positions, top) - PACKAGE_OVERSCAN);
+    const end = Math.min(all.length, packageIndexAt(positions, top + height) + 1 + PACKAGE_OVERSCAN);
+    const rows = all.slice(start, end);
+    const focus = focused();
+    const index = focus === undefined ? undefined : byKey().get(focus)?.index;
+    if (focus !== undefined && index !== undefined && index < all.length) {
+      if (index < start) rows.unshift(focus);
+      if (index >= end) rows.push(focus);
+    }
+    return rows;
+  });
+  const positionAfter = (key: string | undefined) =>
+    key === undefined ? 0 : offsets()[(byKey().get(key)?.index ?? -1) + 1];
+
+  function readViewport() {
+    if (!root.clientHeight) return;
+    const top = root.scrollTop;
+    const height = Math.max(0, root.clientHeight - head.offsetHeight);
+    setViewport((previous) =>
+      previous.top === top && previous.height === height ? previous : { top, height }
+    );
+  }
+
+  function scroll() {
+    const load = keys().length < byKey().size &&
+      root.scrollHeight - root.clientHeight - root.scrollTop <= root.clientHeight / 2;
+    batch(() => {
+      readViewport();
+      if (load) setLimit((current) => current + PACKAGE_BATCH);
+    });
+  }
+
+  if (virtual) {
+    createEffect(on(() => props.resetKey, () => {
+      setLimit(PACKAGE_BATCH);
+      root.scrollTop = 0;
+      readViewport();
+    }));
+    const resizeObserver = new ResizeObserver((entries) => {
+      const currentWidth = root.clientWidth;
+      if (!currentWidth) return;
+      const previous = offsets();
+      const top = root.scrollTop;
+      const anchor = packageIndexAt(previous, top);
+      const cached = heights();
+      let measured = currentWidth === width() ? cached : new Map<string, number>();
+      for (const entry of entries) {
+        if (!(entry.target instanceof HTMLTableRowElement) || !root.contains(entry.target)) continue;
+        const key = entry.target.dataset.packageKey!;
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+        if (height > 0 && measured.get(key) !== height) {
+          if (measured === cached) measured = new Map(cached);
+          measured.set(key, height);
+        }
+      }
+      if (measured !== cached) {
+        batch(() => {
+          setWidth(currentWidth);
+          setHeights(measured);
+        });
+        // Keep the top row in place as estimated heights above it are replaced.
+        root.scrollTop = top + offsets()[anchor] - previous[anchor];
+      }
+      readViewport();
+    });
+    observer = resizeObserver;
+    onMount(() => {
+      resizeObserver.observe(root);
+      resizeObserver.observe(head);
+      readViewport();
+    });
+    onCleanup(() => resizeObserver.disconnect());
+  }
+
+  const observe = (row: HTMLTableRowElement) => {
+    const current = observer;
+    if (!current) return;
+    current.observe(row, { box: 'border-box' });
+    onCleanup(() => current.unobserve(row));
+  };
+  return (
+    <>
+      <div
+        ref={root}
+        class="software-table-scroll"
+        classList={{ 'software-table-virtual': virtual }}
+        tabindex="0"
+        role="region"
+        aria-label={props.label}
+        onScroll={virtual ? scroll : undefined}
+        onFocusIn={virtual ? (event) => {
+          setFocused(event.target.closest<HTMLTableRowElement>('tr')?.dataset.packageKey);
+        } : undefined}
+        onFocusOut={virtual ? (event) => {
+          if (!(event.relatedTarget instanceof Node) || !root.contains(event.relatedTarget))
+            setFocused(undefined);
+        } : undefined}
+      >
+        <table class="software-table" aria-rowcount={virtual ? byKey().size + 1 : undefined}>
+          <thead ref={head}>
+            <tr>
+              <For each={['Пакет', 'Используется в', 'Установлено / lock', 'Обновление', 'CVE']}>
+                {(label) => <th scope="col">{t(label)}</th>}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={visible()}>
+              {(key, position) => {
+                const entry = () => byKey().get(key)!;
+                const gap = () => offsets()[entry().index] - positionAfter(visible()[position() - 1]);
+                return (
+                  <>
+                    <Show when={virtual && gap() > 0}><PackageTableSpacer height={gap()} /></Show>
+                    <PackageRow
+                      item={() => entry().item}
+                      rowIndex={virtual ? entry().index + 2 : undefined}
+                      observe={virtual ? observe : undefined}
+                      onOpen={props.onOpen}
+                      onProject={props.onProject}
+                    />
+                  </>
+                );
+              }}
             </For>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={[...byKey().keys()]}>
-            {(key) => (
-              <PackageRow
-                item={() => byKey().get(key)!}
-                onOpen={props.onOpen}
-                onProject={props.onProject}
-              />
-            )}
-          </For>
-        </tbody>
-      </table>
-    </div>
+            <Show when={virtual && positionAfter(visible().at(-1)) < offsets().at(-1)!}>
+              <PackageTableSpacer height={offsets().at(-1)! - positionAfter(visible().at(-1))} />
+            </Show>
+          </tbody>
+        </table>
+      </div>
+      <Show when={virtual && byKey().size > PACKAGE_BATCH}>
+        <div class="software-pagination">
+          <span class="software-cell-note" role="status">1–{keys().length} {t(" из")}{' '}{byKey().size}</span>
+        </div>
+      </Show>
+    </>
   );
 }
 
@@ -228,7 +398,7 @@ function Pagination(props: PaginationProps) {
       ref={root}
       class="software-pagination"
       role="group"
-      aria-label={props.size === PAGE ? t("Страницы основного списка") : t("Страницы других установок")}
+      aria-label={t("Страницы других установок")}
     >
       <button
         type="button"
@@ -278,7 +448,7 @@ function PackageDetails(props: PackageDetailsProps) {
             ? t("Используется работающим проектом")
             : t("Другой установленный экземпляр"),
       ],
-      ['Источник установки', `${p.ecosystem} · ${p.source}`],
+      ['Источник установки', `${p.ecosystem} · ${t(p.source)}`],
       ['Путь', p.location],
       ['Требование проекта', p.requirement],
       ['Версия текущей ветки', updateInfo(p).branch],
@@ -461,14 +631,12 @@ function PackageDetails(props: PackageDetailsProps) {
 
 export function Software(props: PanelProps) {
   const panel = props.panel;
-  let scopeSelect: HTMLSelectElement | undefined;
   const [error, setError] = createSignal(''),
     [pending, setPending] = createSignal(false),
-    [page, setPage] = createSignal(0),
     [otherPage, setOtherPage] = createSignal(0),
     [otherOpen, setOtherOpen] = createSignal(false),
     [selected, setSelected] = createSignal<CatalogItem | null>(null);
-  const catalog = createMemo(() => buildCatalog(panel.software(), panel.snapshot(), panel.now()));
+  const catalog = () => panel.softwareCatalog() || [];
   const selection = createMemo(() =>
     selectCatalog(catalog(), panel.route().scope, panel.route().query, panel.route().filter)
   );
@@ -481,9 +649,6 @@ export function Software(props: PanelProps) {
     }
     return values;
   });
-  const currentPage = createMemo(() =>
-    Math.min(page(), Math.max(0, Math.ceil(selection().primary.length / PAGE) - 1))
-  );
   const currentOtherPage = createMemo(() =>
     Math.min(otherPage(), Math.max(0, Math.ceil(groups().size / 20) - 1))
   );
@@ -495,19 +660,12 @@ export function Software(props: PanelProps) {
   );
   createEffect(
     on(selectionKey, () => {
-      setPage(0);
       setOtherPage(0);
       setOtherOpen(Boolean(panel.route().query) || panel.route().filter !== 'all');
     })
   );
   createEffect(() => {
     if (panel.route().view !== 'software') setSelected(null);
-  });
-  createEffect(() => {
-    const scope = panel.route().scope;
-    panel.software()?.projects.map((project) => project.projectId);
-    // Восстанавливаем выбор после добавления асинхронных option.
-    if (scopeSelect) scopeSelect.value = scope;
   });
   function projectSelect(id: string) {
     panel.selectProject(id);
@@ -645,27 +803,22 @@ export function Software(props: PanelProps) {
               panel.setRoute({ query: event.currentTarget.value }, { replace: true })
             }
           />
-          <select
-            ref={scopeSelect}
-            aria-label={t("Источник пакетов")}
+          <SelectControl
+            label={t("Источник пакетов")}
             value={panel.route().scope}
-            onChange={(event) => panel.setRoute({ scope: event.currentTarget.value })}
-          >
-            <option value="local">{t("Софт на Mac")}</option>
-            <option value="all">{t("Весь каталог")}</option>
-            <For each={panel.software()?.projects}>
-              {(p) => <option value={p.projectId}>{p.name}</option>}
-            </For>
-          </select>
-          <select
-            aria-label={t("Состояние пакетов")}
+            onChange={(value) => panel.setRoute({ scope: value })}
+            options={[
+              { value: 'local', label: t("Софт на Mac") },
+              { value: 'all', label: t("Весь каталог") },
+              ...(panel.software()?.projects || []).map((project) => ({ value: project.projectId, label: project.name })),
+            ]}
+          />
+          <SelectControl
+            label={t("Состояние пакетов")}
             value={panel.route().filter}
-            onChange={(event) =>
-              panel.setRoute({ filter: event.currentTarget.value as SoftwareFilter })
-            }
-          >
-            <For each={filters}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
-          </select>
+            onChange={(value) => panel.setRoute({ filter: value as SoftwareFilter })}
+            options={filters.map(([value, label]) => ({ value, label: t(label) }))}
+          />
         </div>
         <div class="software-catalog-heading">
           <h2>
@@ -694,21 +847,12 @@ export function Software(props: PanelProps) {
           }
         >
           <PackageTable
-            items={() =>
-              selection().primary.slice(currentPage() * PAGE, (currentPage() + 1) * PAGE)
-            }
+            items={() => selection().primary}
+            resetKey={selectionKey()}
             label={t("Используемые версии и зависимости")}
             onOpen={setSelected}
             onProject={projectSelect}
           />
-          <Show when={selection().primary.length > PAGE}>
-            <Pagination
-              index={currentPage()}
-              total={selection().primary.length}
-              size={PAGE}
-              onChange={setPage}
-            />
-          </Show>
         </Show>
         <Show when={selection().other.length}>
           <details
@@ -860,7 +1004,7 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
   const rows = createMemo(() => {
     const current = project();
     return current
-      ? projectVersions(current, buildCatalog(panel.software(), panel.snapshot(), panel.now()))
+      ? projectVersions(current, panel.softwareCatalog() || [])
       : [];
   });
   const byRuntime = createMemo(() => new Map(rows().map((row) => [row.runtime, row])));

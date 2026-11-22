@@ -6,14 +6,28 @@ import type {
   Project,
   History,
   NotificationReport,
+  MonitoringSettings,
+  SetupSuggestion,
   ProjectLog,
   LogEntry,
   ControlResult,
+  AiUsagePeriodKey,
+  AiUsageReport,
 } from '../src/types.ts';
+export { AI_TOOLS, AI_USAGE_PERIODS, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS } from '../src/types.ts';
 import type { SoftwareReport } from '../src/software-types.ts';
+import type { CatalogItem } from './lib/software.ts';
+import type { summarizeSecurity } from './lib/dashboard.ts';
 
 export type {
   Snapshot,
+  AiToolUsage,
+  AiUsageDay,
+  AiUsageModel,
+  AiUsagePeriod,
+  AiUsagePeriodKey,
+  AiUsageReport,
+  AiUsageTool,
   Registry,
   Project,
   Service,
@@ -30,6 +44,7 @@ export type {
   WorkerTasks,
   ControlResult,
   NotificationReport,
+  MonitoringSettings,
 } from '../src/types.ts';
 export type {
   SoftwareReport,
@@ -41,7 +56,7 @@ export type {
   ProjectSoftware,
 } from '../src/software-types.ts';
 
-export type View = 'dashboard' | 'projects' | 'ports' | 'history' | 'software' | 'settings';
+export type View = 'dashboard' | 'projects' | 'ai' | 'ports' | 'history' | 'software' | 'settings';
 export type Period = 1 | 6 | 24 | 168 | 720;
 export type ProjectFilter = 'active' | 'all' | 'archive';
 export type SoftwareFilter = 'all' | 'active-risk' | 'lock-risk' | 'risk' | 'update' | 'unknown';
@@ -60,6 +75,7 @@ export interface Route {
   logLevel: 'all' | 'error' | 'warning';
   portCategory: 'all' | 'project' | 'infrastructure' | 'system';
   portQuery: string;
+  usagePeriod: AiUsagePeriodKey;
 }
 export type RouteOptions = { replace?: boolean };
 export type SourceLog = {
@@ -77,10 +93,14 @@ export type LogReport = Omit<ProjectLog, 'projectId'> & {
   missing?: boolean;
 };
 export type SoftwareEndpoint = '/api/software' | '/api/software/refresh' | '/api/software/network';
-export type ApiResult<Path extends string> = Path extends '/api/session'
+export type ApiResult<Path extends string> = Path extends '/api/projects/setup'
+  ? SetupSuggestion[]
+  : Path extends '/api/session'
   ? { csrfToken: string }
   : Path extends '/api/snapshot'
     ? Snapshot
+    : Path extends '/api/monitoring'
+      ? MonitoringSettings
     : Path extends `/api/projects${string}`
       ? Registry
       : Path extends `/api/history${string}`
@@ -89,6 +109,8 @@ export type ApiResult<Path extends string> = Path extends '/api/session'
           ? NotificationReport
           : Path extends `/api/software${string}`
             ? SoftwareReport
+            : Path extends `/api/ai-usage${string}`
+              ? AiUsageReport
             : Path extends `/api/logs${string}`
               ? ProjectLog | SourceLog
               : Path extends '/api/control'
@@ -117,6 +139,11 @@ export interface Panel {
   snapshot: Accessor<Snapshot | null>;
   registry: Accessor<Registry | null>;
   software: Accessor<SoftwareReport | null>;
+  aiUsage: Accessor<AiUsageReport | null>;
+  aiUsageError: Accessor<string>;
+  refreshAiUsage(): Promise<void>;
+  softwareCatalog: Accessor<CatalogItem[] | null>;
+  security: Accessor<ReturnType<typeof summarizeSecurity>>;
   softwareError: Accessor<string>;
   visible: Accessor<boolean>;
   now: Accessor<number>;
@@ -143,6 +170,8 @@ export interface Panel {
   notificationReport: Accessor<NotificationReport | null>;
   notificationPending: Accessor<boolean>;
   changeNotifications(): Promise<void>;
+  monitoringPending: Accessor<boolean>;
+  changeMonitoringInterval(intervalMs: number): Promise<void>;
 }
 export type PanelProps = { panel: Panel };
 

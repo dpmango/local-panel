@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { summarizeResources, summarizeSecurity } from '../web/lib/dashboard.ts';
+import { buildCatalog } from '../web/lib/software.ts';
+import { isFreshSnapshot } from '../web/lib/format.ts';
 
 const at = new Date().toISOString();
 const project = (id, cpuPercent, memoryBytes, extra = {}) => ({ id, name: id, status: 'running', cpuPercent, memoryBytes, services: [{ id: `${id}:web`, pids: [id === 'cpu' ? 10 : 20] }], ...extra });
@@ -25,14 +27,15 @@ test('CVE summary separates verified running versions, other installations and l
   const pkg = (id, check = risk) => ({ id, name: id, version: '1.0.0', ecosystem: 'npm', check });
   const data = snapshot();
   const report = { local: [pkg('active'), pkg('old'), pkg('unsupported', { security: 'unsupported' })], projects: [{ projectId: 'cpu', name: 'cpu', running: [{ itemId: 'active', serviceId: 'cpu:web', pid: 10 }], packages: [pkg('lock')] }] };
-  const summary = summarizeSecurity(report, data)!;
+  const summarize = (snapshot = data) => summarizeSecurity(buildCatalog(report, snapshot, Date.now(), isFreshSnapshot(snapshot)))!;
+  const summary = summarize();
   expect(summary.activeRisk.map(item => item.id)).toEqual(['active']);
   expect(summary.otherRisk.map(item => item.id)).toEqual(['old']);
   expect(summary.lockRisk.map(item => item.id)).toEqual(['lock']);
   expect(summary).toMatchObject({ checked: 3, incomplete: 1, total: 4, updates: 2 });
-  expect(summarizeSecurity(report, { ...data, error: 'collector failed' })!.activeRisk).toEqual([]);
-  expect(summarizeSecurity(report, null)!.activeRisk).toEqual([]);
+  expect(summarize({ ...data, error: 'collector failed' }).activeRisk).toEqual([]);
+  expect(summarize(null).activeRisk).toEqual([]);
   risk.securityAt = '2020-01-01T00:00:00Z';
-  expect(summarizeSecurity(report, data)).toMatchObject({ checked: 0, incomplete: 4 });
-  expect(summarizeSecurity(report, data)!.activeRisk).toHaveLength(1);
+  expect(summarize()).toMatchObject({ checked: 0, incomplete: 4 });
+  expect(summarize().activeRisk).toHaveLength(1);
 });

@@ -9,6 +9,7 @@
 | История и журналы | `GET /api/history`, `GET /api/logs` |
 | Интервал мониторинга | `GET/PUT /api/monitoring` |
 | Управление службой | `POST /api/control` |
+| Токены и стоимость | `GET /api/ai-usage` |
 | Версии и CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
 | Уведомления | `GET/PUT /api/notifications`, `POST /api/notifications/test` |
 | Здоровье панели | `GET /health` |
@@ -33,6 +34,8 @@
 
 Дашборд не добавляет изменяющих API: использует текущий snapshot, сохранённый `GET /api/software` из общего клиента вкладки и `GET /api/history?hours=1` для последних событий (не чаще30с при видимой странице). Новые сетевые проверки не запускаются. Рейтинги CPU/RAM сортируются независимо по видимым проектам; unknown исключается из сумм и остаётся явным отсутствием замера. Свежесть snapshot совпадает с привязкой живых PID во вкладке версий: без ошибки сбора и моложе max(15с,3×intervalMs).
 
+Вкладка AI читает поле `aiTools` из того же снимка. Для каждого инструмента передаются `id` и группы `browser`, `mcp`, `repl`, `core` с числом процессов, CPU и суммой RSS. До первого замера поле отсутствует. Пустой массив означает, что распознанные инструменты не запущены. При устаревшем снимке интерфейс скрывает замеры. PID и команды в это поле не входят. Поле `chatgpt` сохранено для совместимости, в нём основная группа по-прежнему называется `codex`.
+
 Виджет CVE использует те же `buildCatalog`/`securityStatus`/`selectCatalog`, что и каталог. Используемая версия требует свежего совпадения PID, lock-версии не считаются установленными. Раздельны используемые совпадения CVE, другие установки, lock-версии, полная проверка и неполные результаты. Переходы передают scope/filter в существующую вкладку. Порты охватывают весь Mac, а проблемы/воркеры/ресурсы — видимые проекты. Скрытые события исключены. Устаревшее наблюдение не выдаётся за текущие нулевые значения или отсутствие проблем.
 
 </details>
@@ -53,6 +56,14 @@
 `workerTasks.state` различает `available`, `missing`, `stale`, `unavailable`. Актуальные поля: `activeJobs` с возрастом попытки и последнего прогресса, `longestJobId`, `lastProgressAt`, отдельная `queue` со своим временем замера, оценкой ожидания старейшей готовой задачи и группами плановых пауз. Не выводить отсутствие или устаревание данных как нулевую нагрузку. На свежесть также проверяется PID worker.
 
 </details>
+
+## Токены и стоимость
+
+`GET /api/ai-usage?period=week|month|quarter|year` (по умолчанию `month`) возвращает сохранённый отчёт codeburn за выбранный период: последние 7, 30, 90 или 365 дней. Ответ не блокируется на время сканирования. Первое чтение запускает фоновое обновление выбранного периода и токенов за сегодня и сразу отдаёт `status: "loading"`; повторные чтения возвращают текущий кэш. Другие периоды загружаются только при переключении. Сервер сам не ждёт внешнюю команду, поэтому клиент опрашивает маршрут: пока `refreshing=true` или `status="loading"` — раз в 2 секунды, после готовности — раз в минуту, после ошибки — раз в 30 секунд. Успешный период живёт в памяти 5 минут; после ошибки или отсутствия codeburn повторная попытка не чаще раза в минуту.
+
+Тип `AiUsageReport` — в `src/types.ts`. Поля: `status` (`loading|ready|unavailable|error`), `refreshing`, `version`, `refreshedAt`, `outdated`, `errorCode` (`unavailable|failed|timeout|null`), `period` (запрошенный период), `usage` (данные периода или `null`, пока он грузится) и `today`. Каждый период содержит `tokens: {input,output,cacheRead,cacheWrite,total}`, `costUSD`, `savingsUSD`, `calls`, `tools[] {id,name,tokens,costUSD,savingsUSD,calls}` и `models[] {id,name,tokens,costUSD,calls}` — три модели с наибольшим расходом токенов. Поле `refreshedAt` указывает время расчёта выбранного периода. Диапазон включает сегодня и учитывает бесплатные модели. Поле `daily[] {date,tokens,costUSD,calls}` содержит известные даты за последние 365 дней. Панель обновляет отставший локальный кэш codeburn, а сегодняшний расход читает из живого отчёта. Пропущенная дата означает отсутствие данных. `costUSD` — API-эквивалент по тарифам codeburn, а не фактический счёт; при подписке или локальной модели он может быть нулевым.
+
+Сервер вызывает установленный CLI `codeburn models --from YYYY-MM-DD --to YYYY-MM-DD --format json` для выбранного периода и `codeburn models --period today --format json` для сегодняшних токенов. Окружение минимальное: `HOME`, `PATH`, `DSH_HOME`, кэш codeburn и флаги `CODEBURN_PRICING_SNAPSHOT_ONLY=1`, `CODEBURN_FX_NO_FETCH=1`. Пути, команды, содержимое сессий и stderr наружу не возвращаются. `outdated=true`, если версия codeburn ниже 0.9.28 (она не читает v4-сессии DeepSeek Harness). Маршрут только читает локальные данные codeburn и не меняет процессы; мутации и CSRF для него не нужны.
 
 ## Версии и CVE
 
@@ -92,6 +103,7 @@ Advisory дополнен необязательными `cvss` и `cvssError`. 
 Существующие snapshot/ports/services/log-tail поля сохраняются. Полные новые типы — `src/types.ts`. Все POST/PUT/DELETE требуют `Origin` текущей панели, `Content-Type: application/json` и заголовок `X-Panel-Token` из `GET /api/session` → `{ csrfToken: string, version: string }`; версия соответствует `package.json` запущенного сервера. Неверный token —403, конфликт редакций/занятая служба —409. Тело ≤64KiB. Никогда не повторять управляющий POST автоматически после сетевой ошибки.
 
 - `GET /api/projects` → `Registry { revision:number, projects:ProjectConfig[] }`. Это конфигурация, не snapshot. Источник истины после первого запуска — SQLite, `projects.json` только seed.
+- `POST /api/projects/setup` с `{ projectId }` → `SetupSuggestion[]` для запущенных компонентов. Ответ может содержать роль, подтверждённый HTTP URL и свежий heartbeat с источниками. Для записи используется обычное сохранение проекта.
 - Registry и snapshot также содержат `projectOrder:string[]`. Пустой массив означает автоматическую сортировку. `PUT /api/projects/order` с `{ revision:number, projectOrder:string[] }` → Registry: принимает все ID каталога, включая скрытые, ровно по одному. Порядок сохраняется в SQLite атомарно; неверный список —400, устаревшая редакция —409. Ручной порядок имеет приоритет над избранным и группами; новые проекты добавляются в конце. Перемещение доступно в списке проектов, также через `Alt+↑/↓`; поиск не меняет порядок остальных проектов.
 - `PUT /api/projects` с `{ revision:number, project:ProjectConfig }` → новый Registry. Создание и изменение одним маршрутом; id короткий ASCII slug, пути только под `~/projects`, адреса только `http://127.0.0.1:<port>` без credentials. Сервисы имеют локальные id (`web`, `worker`), runtime snapshot содержит квалифицированный id (`example-project:web`). `favorite`, `hidden`, `group`, `quiet` — поля проекта. `expected`: `running` / `stopped` / `manual`; `control:true` разрешает кнопки только при совпадении реального LaunchAgent с проектом. Не выполнять команды при сохранении настроек.
 - `DELETE /api/projects/:id` с `{ revision }` → Registry. Удаляет настройку панели, а не файлы проекта; обнаруженный работающий процесс может снова появиться, для исключения использовать `hidden`.
@@ -182,6 +194,10 @@ type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
+  chatgpt?: { id: 'browser' | 'mcp' | 'repl' | 'codex'; processCount: number; cpuPercent: number; memoryBytes: number }[];
+  aiTools?: { id: string; groups: {
+    id: 'browser' | 'mcp' | 'repl' | 'core'; processCount: number; cpuPercent: number; memoryBytes: number;
+  }[] }[];
 };
 ```
 

@@ -1,9 +1,11 @@
 import type { Route, RouteOptions, Period, View } from './types.ts';
+import { AI_USAGE_PERIODS } from './types.ts';
 import { createSignal, onCleanup } from 'solid-js';
 
 const views: readonly View[] = [
   'dashboard',
   'projects',
+  'ai',
   'ports',
   'history',
   'software',
@@ -25,6 +27,7 @@ export const routeDefaults: Route = {
   logLevel: 'all',
   portCategory: 'all',
   portQuery: '',
+  usagePeriod: 'month',
 };
 const parameters = {
   projectId: 'project',
@@ -40,6 +43,7 @@ const parameters = {
   logLevel: 'level',
   portCategory: 'category',
   portQuery: 'search',
+  usagePeriod: 'usage',
 };
 
 export function parseRoute(hash: string): Route {
@@ -70,6 +74,7 @@ export function parseRoute(hash: string): Route {
     ['all', 'active-risk', 'lock-risk', 'risk', 'update', 'unknown'],
     'all'
   );
+  route.usagePeriod = AI_USAGE_PERIODS.find((period) => period === params.get('usage')) ?? 'month';
   return route;
 }
 
@@ -84,7 +89,9 @@ export function formatRoute(route: Route): string {
           ? ['scope', 'filter', 'query']
           : route.view === 'ports'
             ? ['portCategory', 'portQuery']
-            : [];
+            : route.view === 'ai'
+              ? ['usagePeriod']
+              : [];
   for (const key of keys)
     if (route[key] !== routeDefaults[key] && route[key] !== '')
       params.set(parameters[key], key === 'historyActions' ? '1' : String(route[key]));

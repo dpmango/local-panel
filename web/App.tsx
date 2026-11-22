@@ -1,10 +1,11 @@
 import { t, locale, setLocale, supportedLocales } from "./i18n.ts";
+import { SelectControl } from './components/SelectControl.tsx';
 import type { Panel, ConfirmOptions, View } from './types.ts';
 import { createEffect, createMemo, ErrorBoundary, For, onCleanup, onMount, Show } from 'solid-js';
 import { createPanel } from './state.ts';
 import { formatTime, isFreshSnapshot } from './lib/format.ts';
-import { summarizeSecurity } from './lib/dashboard.ts';
 import { Dashboard } from './components/Dashboard.tsx';
+import { AiTools } from './components/AiTools.tsx';
 import { Projects } from './components/Projects.tsx';
 import { Ports } from './components/Ports.tsx';
 import { History } from './components/History.tsx';
@@ -56,8 +57,9 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
 
 function Panel() {
   const panel = createPanel();
+  const selectedLanguage = () => supportedLocales.find((language) => language.value === locale())!;
   createEffect(() => { document.documentElement.lang = locale(); });
-  const security = createMemo(() => summarizeSecurity(panel.software(), panel.snapshot(), panel.now()));
+  const security = panel.security;
   const securityLabel = () => security()
     ? t("Запущенные среды с CVE: {0}; зависимости с CVE из lock-файлов: {1}", {"0": security()!.activeRisk.length, "1": security()!.lockRisk.length})
     : t("CVE ещё не собраны: запущенные среды / зависимости из lock-файлов");
@@ -139,6 +141,7 @@ function Panel() {
                 ['dashboard', 'Обзор'],
                 ['projects', 'Проекты'],
                 ['ports', 'Порты'],
+                ['ai', 'AI'],
                 ['history', 'История'],
                 ['software', 'Версии и CVE'],
               ] as const
@@ -165,73 +168,61 @@ function Panel() {
                     </span>
                   </span>
                 </Show>
-                <Show when={entry[0] === 'projects' || entry[0] === 'ports'}>
-                  <span
-                    id={entry[0] === 'projects' ? 'nav-project-count' : 'nav-port-count'}
-                    class="nav-count"
-                  >
-                    {panel.snapshot()!
-                      ? entry[0] === 'ports'
-                        ? panel.snapshot()!.ports.length
-                        : panel
-                            .snapshot()!
-                            .projects.filter((project) => !project.hidden && !project.archived)
-                            .length
-                      : '—'}
-                  </span>
-                </Show>
               </button>
             )}
           </For>
         </nav>
-        <div
-          class="connection"
-          id="connection"
-          classList={{
-            connected: panel.visible() && panel.connected() && fresh() && !error(),
-            stale: Boolean(error()) || (!fresh() && Boolean(panel.snapshot()?.scannedAt)),
-          }}
-          role="status"
-          aria-live="polite"
-        >
-          <span class="connection-dot" />
-          <span id="connection-text">{connection()}</span>
-        </div>
-        <div class="header-actions">
-          <select
-            id="language-selector"
-            class="language-selector"
-            aria-label={t('Язык')}
-            title={t('Язык')}
-            value={locale()}
-            onChange={(event) => setLocale(event.currentTarget.value)}
+        <div class="topbar-tools">
+          <div
+            class="connection"
+            id="connection"
+            classList={{
+              connected: panel.visible() && panel.connected() && fresh() && !error(),
+              stale: Boolean(error()) || (!fresh() && Boolean(panel.snapshot()?.scannedAt)),
+            }}
+            role="status"
+            aria-live="polite"
+            title={connection()}
           >
-            <For each={supportedLocales}>{(language) => <option value={language.value}>{language.label}</option>}</For>
-          </select>
-          <button
-            id="notification-toggle"
-            type="button"
-            class="button button-quiet icon-button"
-            aria-label={notificationLabel()}
-            title={t(panel.notificationReport()?.error) || notificationLabel()}
-            aria-pressed={Boolean(panel.notificationReport()?.enabled)}
-            disabled={notificationDisabled()}
-            onClick={() => panel.changeNotifications()}
-          >
-            <Icon name="bell" />
-          </button>
-          <button
-            type="button"
-            class="button button-quiet icon-button"
-            classList={{ 'is-active': panel.route().view === 'settings' }}
-            data-view="settings"
-            aria-label={t("Настройки")}
-            title={t("Настройки")}
-            aria-pressed={panel.route().view === 'settings'}
-            onClick={() => panel.navigate('settings')}
-          >
-            <Icon name="settings" />
-          </button>
+            <span class="connection-dot" />
+            <span id="connection-text">{connection()}</span>
+          </div>
+          <div class="header-actions">
+            <button
+              id="notification-toggle"
+              type="button"
+              class="button button-quiet icon-button"
+              aria-label={notificationLabel()}
+              title={t(panel.notificationReport()?.error) || notificationLabel()}
+              aria-pressed={Boolean(panel.notificationReport()?.enabled)}
+              disabled={notificationDisabled()}
+              onClick={() => panel.changeNotifications()}
+            >
+              <Icon name="bell" />
+            </button>
+            <button
+              type="button"
+              class="button button-quiet icon-button"
+              classList={{ 'is-active': panel.route().view === 'settings' }}
+              data-view="settings"
+              aria-label={t("Настройки")}
+              title={t("Настройки")}
+              aria-pressed={panel.route().view === 'settings'}
+              onClick={() => panel.navigate('settings')}
+            >
+              <Icon name="settings" />
+            </button>
+            <SelectControl
+              class="language-picker"
+              options={supportedLocales.map((language) => ({ ...language, lang: language.value }))}
+              value={locale()}
+              onChange={setLocale}
+              id="language-selector"
+              label={t('Язык')}
+              title={`${t('Язык')}: ${selectedLanguage().label}`}
+              iconOnly
+            />
+          </div>
         </div>
       </header>
       <div id="snapshot-error" class="notice notice-error" role="alert" hidden={!error()}>
@@ -253,6 +244,7 @@ function Panel() {
       <main>
         <Dashboard panel={panel} />
         <Projects panel={panel} />
+        <AiTools panel={panel} />
         <Ports panel={panel} />
         <History panel={panel} />
         <section

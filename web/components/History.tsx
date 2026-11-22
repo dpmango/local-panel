@@ -3,6 +3,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { formatMoment } from '../lib/format.ts';
 import { createHistoryData, resourcePeriods } from '../lib/charts.ts';
 import { ResourceCharts } from './ResourceCharts.tsx';
+import { SelectControl } from './SelectControl.tsx';
 import type { PanelProps, Period } from '../types.ts';
 
 export function History(props: PanelProps) {
@@ -31,50 +32,42 @@ export function History(props: PanelProps) {
           <p class="page-description">{t("Ресурсы и события за время работы панели.")}</p>
         </div>
         <div class="history-selectors">
-          <select
-            aria-label={t("Проект для истории")}
+          <SelectControl
+            label={t("Проект для истории")}
             value={projectId()}
-            onChange={(event) =>
+            onChange={(value) =>
               props.panel.setRoute({
-                projectId: event.currentTarget.value,
+                projectId: value,
                 serviceId: '',
                 sourceId: '',
               })
             }
-          >
-            <option value="" selected={!projectId()}>
-              {t("Все проекты: события")}</option>
-            <For each={projects()}>
-              {(project) => (
-                <option value={project.id} selected={projectId() === project.id}>
-                  {project.name}
-                  {project.archived ? t(" (в архиве)") : ''}
-                  {project.hidden ? t(" (скрыт)") : ''}
-                </option>
-              )}
-            </For>
-          </select>
-          <select
-            aria-label={t("Период истории")}
-            value={hours()}
-            onChange={(event) =>
-              props.panel.setRoute({ hours: Number(event.currentTarget.value) as Period })
-            }
-          >
-            <For each={resourcePeriods}>
-              {(period) => (
-                <option value={period[0]}>{period[0] === 1 ? t("За час") : t("За {0}", {"0": t(period[1])})}</option>
-              )}
-            </For>
-          </select>
-          <select
-            aria-label={t("Тип событий")}
+            options={[
+              { value: '', label: t("Все проекты: события") },
+              ...projects().map((project) => ({
+                value: project.id,
+                label: project.name + (project.archived ? t(" (в архиве)") : '') + (project.hidden ? t(" (скрыт)") : ''),
+              })),
+            ]}
+          />
+          <SelectControl
+            label={t("Период истории")}
+            value={String(hours())}
+            onChange={(value) => props.panel.setRoute({ hours: Number(value) as Period })}
+            options={resourcePeriods.map((period) => ({
+              value: String(period[0]),
+              label: period[0] === 1 ? t("За час") : t("За {0}", {"0": t(period[1])}),
+            }))}
+          />
+          <SelectControl
+            label={t("Тип событий")}
             value={projectActions() ? 'actions' : 'all'}
-            onChange={(event) => props.panel.setRoute({ historyActions: event.currentTarget.value === 'actions' })}
-          >
-            <option value="all">{t("Все события")}</option>
-            <option value="actions">{t("Действия с проектами")}</option>
-          </select>
+            onChange={(value) => props.panel.setRoute({ historyActions: value === 'actions' })}
+            options={[
+              { value: 'all', label: t("Все события") },
+              { value: 'actions', label: t("Действия с проектами") },
+            ]}
+          />
           <button
             type="button"
             class="button button-link"

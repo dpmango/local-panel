@@ -19,6 +19,16 @@ export default async function Page({ params }: { params: Promise<{ slug?: string
   const page = source.getPage(slug);
   if (!page) notFound();
   const Content = page.data.body;
+  const DocLink = createRelativeLink(source, page, ({ href, children, ...props }) => {
+    if (href?.startsWith('../public/showcase/') && href.endsWith('.mp4')) {
+      const src = `${process.env.DOCS_BASE}/${href.slice('../public/'.length)}`;
+      return <video controls preload="metadata" width={480} className="max-w-full rounded-lg" src={src}
+        aria-label={typeof children === 'string' ? children : undefined}>
+        <a href={src}>{children}</a>
+      </video>;
+    }
+    return <defaultComponents.a href={href} {...props}>{children}</defaultComponents.a>;
+  });
   const hero = page.data.hero;
   const titleAnchor = page.data.toc.find(item => item.depth === 1)?.url.slice(1);
   return <DocsPage toc={page.data.toc.filter(item => item.depth > 1)}>
@@ -29,6 +39,6 @@ export default async function Page({ params }: { params: Promise<{ slug?: string
     {page.data.features && <div className="mb-8 grid gap-4 md:grid-cols-3">{page.data.features.map(feature => <div key={feature.title} className="rounded-xl border p-5">
       <h2 className="mb-2 font-semibold">{feature.title}</h2><p className="text-sm text-fd-muted-foreground">{feature.details}</p>
     </div>)}</div>}
-    <DocsBody><Content components={{ ...defaultComponents, h1: () => null, a: createRelativeLink(source, page) }} /></DocsBody>
+    <DocsBody><Content components={{ ...defaultComponents, h1: () => null, a: DocLink }} /></DocsBody>
   </DocsPage>;
 }

@@ -1,15 +1,17 @@
 import { localeTag } from "../i18n.ts";
-import type { Snapshot, SoftwareReport } from '../types.ts';
+import type { Snapshot } from '../types.ts';
 import { isFreshSnapshot, filterProjects } from './format.ts';
-import { buildCatalog, selectCatalog, securityStatus } from './software.ts';
+import { selectCatalog, securityStatus } from './software.ts';
+import type { CatalogItem } from './software.ts';
+import { hasHostResourceData, projectHasWorkloads } from '../../src/resources.ts';
 
 export function summarizeResources(snapshot: Snapshot | null) {
   const projects = filterProjects(snapshot?.projects || []);
-  const known = projects.filter((project) => project.status !== 'unknown');
+  const known = projects.filter(hasHostResourceData);
   const rank = (metric: 'cpuPercent' | 'memoryBytes') =>
     [...projects].sort(
       (a, b) =>
-        Number(a.status === 'unknown') - Number(b.status === 'unknown') ||
+        Number(hasHostResourceData(b)) - Number(hasHostResourceData(a)) ||
         b[metric] - a[metric] ||
         a.name.localeCompare(b.name, localeTag())
     );
@@ -30,8 +32,7 @@ export function summarizeResources(snapshot: Snapshot | null) {
     cpu: rank('cpuPercent'),
     memory: rank('memoryBytes'),
     workers,
-    running: known.filter((project) => project.services.some((service) => service.pids.length))
-      .length,
+    running: projects.filter(project => project.status !== 'unknown' && projectHasWorkloads(project)).length,
     processes: new Set(
       known.flatMap((project) => project.services.flatMap((service) => service.pids))
     ).size,
@@ -39,29 +40,26 @@ export function summarizeResources(snapshot: Snapshot | null) {
   };
 }
 
-export function summarizeSecurity(report: SoftwareReport | null, snapshot: Snapshot | null, now = Date.now()) {
-  if (!report) return null;
-  const catalog = buildCatalog(
-    report,
-    snapshot ?? {
-      projects: [],
-      ports: [],
-      scannedAt: null,
-      intervalMs: 5000,
-      scanning: false,
-      error: null,
-    },
-    now
-  );
-  const local = selectCatalog(catalog, 'local');
-  const all = selectCatalog(catalog, 'all');
+export function summarizeSecurity(catalog: CatalogItem[] | null) {
+  if (!catalog) return null;
+  const activeRisk: CatalogItem[] = [], otherRisk: CatalogItem[] = [], lockRisk: CatalogItem[] = [];
+  let incomplete = 0, updates = 0;
+  for (const item of catalog) {
+    const status = securityStatus(item);
+    if (status.incomplete) incomplete += 1;
+    if (!item.project && item.check?.update === 'available') updates += 1;
+    if (status.kind !== 'risk') continue;
+    if (item.project) lockRisk.push(item);
+    else if (item.used) activeRisk.push(item);
+    else otherRisk.push(item);
+  }
   return {
-    activeRisk: selectCatalog(catalog, 'local', '', 'active-risk').selected,
-    otherRisk: local.base.filter((item) => !item.used && securityStatus(item).kind === 'risk'),
-    lockRisk: all.base.filter((item) => item.project && securityStatus(item).kind === 'risk'),
-    checked: all.counts.total - all.counts.unknown,
-    total: all.counts.total,
-    incomplete: all.counts.unknown,
-    updates: local.counts.update,
+    activeRisk: selectCatalog(activeRisk).selected,
+    otherRisk,
+    lockRisk,
+    checked: catalog.length - incomplete,
+    total: catalog.length,
+    incomplete,
+    updates,
   };
 }

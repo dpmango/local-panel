@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { startServer } from '../src/server.ts';
-import { localizeResponse, requestLocale, resolveLocale, translate, translateRendered } from '../src/i18n.ts';
+import { localizeResponse, requestLocale, resolveLocale, translate, translateRendered, translateEvent, translateServiceName } from '../src/i18n.ts';
 
 test('language negotiation honors language order, regions and HTTP quality weights', () => {
   expect(resolveLocale(['it-IT', 'de-AT', 'en-US'])).toBe('de');
@@ -16,6 +16,11 @@ test('templates preserve supplied names and replacement metacharacters', () => {
   expect(translate('en', '{0}: требуется внимание', { 0: name })).toBe(`${name}: needs attention`);
   expect(translateRendered('en', 'Служба запущена')).toBe('Service started');
   expect(translateRendered('de', 'Порт 8480 уже занят. Второй экземпляр не запущен.')).toBe('Port 8480 ist bereits belegt. Keine zweite Instanz gestartet.');
+  expect(translateRendered('en', 'API {1}: Нет HTTP-ответа за 1,5 секунды')).toBe('API {1}: No HTTP response within 1.5 seconds');
+  expect(translateRendered('en', 'Проекты: API: HTTP недоступен')).toBe('Проекты: API: HTTP unavailable');
+  expect(translateEvent('en', 'control-done', 'API: служба запущена')).toBe('API: Service started');
+  expect(translateEvent('ru', 'control-done', 'API: служба запущена')).toBe('API: служба запущена');
+  expect(translateEvent('de', 'control-error', 'API: Компонент не найден')).toBe('API: Komponente nicht gefunden');
 });
 
 test('response localization leaves project names, identifiers and untrusted log text unchanged', () => {
@@ -36,6 +41,8 @@ test('response localization leaves project names, identifiers and untrusted log 
   expect(localized.services[1]!.name).toBe('Tests · Bun');
   expect(localized.events[0]!.message).toBe('Проекты: stopped → process running');
   expect(source.error).toBe('Проект не найден');
+  expect(translateServiceName('en', { kind: 'discovered', name: 'Тесты · Bun', customName: true })).toBe('Тесты · Bun');
+  expect(translateServiceName('en', { kind: 'discovered', name: 'Тесты' })).toBe('Тесты');
 });
 
 test('HTTP languages are isolated per request and keep the legacy default', async () => {

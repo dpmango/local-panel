@@ -4,6 +4,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Snapshot, Project, WorkerTasks } from '../src/types.ts';
 
+test('native menu observes application appearance, not the status button', async () => {
+  // Setting NSStatusBarButton.image/title emits effectiveAppearance KVO. Observing the button
+  // and redrawing it from that callback loops forever (~95% CPU); observe the application instead.
+  const source = await Bun.file(resolve(import.meta.dir, '..', 'native/menu.swift')).text();
+  expect(source).toContain('NSApplication.shared.observe(');
+  expect(source).not.toContain('button.observe(');
+});
+
 test.skipIf(process.platform !== 'darwin')('native menu decodes the TS contract and expires stale observations', async () => {
   const now = '2026-11-13T09:00:00.000Z';
   const worker: WorkerTasks = {
@@ -60,6 +68,7 @@ test.skipIf(process.platform !== 'darwin')('native menu decodes the TS contract 
     const root = resolve(import.meta.dir, '..'), binary = join(work, 'contract'), fixture = join(work, 'snapshot.json');
     await writeFile(fixture, JSON.stringify(fixtures));
     const compile = Bun.spawn(['/usr/bin/xcrun', 'swiftc', '-parse-as-library', join(root, 'native/menu-models.swift'),
+      join(root, 'native/menu-status.swift'),
       join(root, 'native/menu-contract-tests.swift'), '-o', binary], { stdout: 'pipe', stderr: 'pipe' });
     const diagnostics = new Response(compile.stderr).text();
     expect(await compile.exited, await diagnostics).toBe(0);

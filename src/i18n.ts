@@ -54,6 +54,7 @@ const templates = Object.keys(catalogs.en!).filter(key => /\{\w+\}/.test(key)).m
 
 export function translateRendered(locale: string, message: string): string {
   if (Object.hasOwn(catalogs[locale] ?? {}, message) || Object.hasOwn(catalogs.en!, message)) return translate(locale, message);
+  if (locale === 'ru') return message;
   for (const template of templates) {
     const match = template.pattern.exec(message);
     if (match) {
@@ -62,6 +63,15 @@ export function translateRendered(locale: string, message: string): string {
       if (/^[Пп]оле «\{0\}»|поле «\{0\}»/.test(template.key)) params['0'] = translate(locale, params['0']!);
       return translate(locale, template.key, params);
     }
+  }
+  const boundary = message.lastIndexOf(': ');
+  if (boundary >= 0) {
+    const suffix = message.slice(boundary + 2);
+    const canonical = suffix.charAt(0).toUpperCase() + suffix.slice(1);
+    const localized = Object.hasOwn(catalogs.en!, canonical)
+      ? translate(locale, canonical)
+      : translateRendered(locale, suffix);
+    if (localized !== suffix) return message.slice(0, boundary + 2) + localized;
   }
   return message;
 }
@@ -114,9 +124,10 @@ export function translateEvent(locale: string, kind: unknown, message: string): 
   return translateRendered(locale, message);
 }
 
-export function translateServiceName(locale: string, service: { kind: string; name: string }): string {
-  if (service.kind !== 'discovered') return service.name;
+export function translateServiceName(locale: string, service: { kind: string; name: string; customName?: boolean }): string {
+  if (service.kind !== 'discovered' || service.customName) return service.name;
   const [label, ...suffix] = service.name.split(' · ');
+  if (!suffix.length && !label!.endsWith(' (фоновый)')) return service.name;
   return [translateRendered(locale, label!), ...suffix].join(' · ');
 }
 
@@ -130,7 +141,7 @@ export function localizeResponse(value: unknown, locale: string, field = ''): un
     return Object.fromEntries(Object.entries(object).map(([key, item]) => {
       if (key === 'message' && typeof item === 'string') return [key, translateEvent(locale, object.kind, item)];
       if (key === 'name' && object.kind === 'discovered' && typeof item === 'string') {
-        return [key, translateServiceName(locale, { kind: 'discovered', name: item })];
+        return [key, translateServiceName(locale, { kind: 'discovered', name: item, customName: object.customName === true })];
       }
       return [key, localizeResponse(item, locale, key)];
     }));

@@ -163,10 +163,10 @@ export function securityStatus(p: Pick<SoftwareItem, 'public' | 'check'>): Secur
 export function buildCatalog(
   report: SoftwareReport | null,
   snapshot: Snapshot | null,
-  now = Date.now()
+  now = Date.now(),
+  fresh = !snapshot || isFreshSnapshot(snapshot, now)
 ): CatalogItem[] {
   if (!report) return [];
-  const fresh = !snapshot || isFreshSnapshot(snapshot, now);
   const usage = new Map<string | null, Map<string, CatalogUsage & { services: Set<string> }>>();
   if (fresh)
     for (const project of report.projects)
@@ -228,29 +228,31 @@ export function selectCatalog(
           .includes(word)
       )
   );
+  const statuses = new Map(base.map((item) => [item, securityStatus(item)]));
+  const status = (item: CatalogItem) => statuses.get(item)!;
   const counts = {
-    risk: base.filter((p) => p.used && securityStatus(p).kind === 'risk').length,
-    lockRisk: base.filter((p) => p.project && securityStatus(p).kind === 'risk').length,
+    risk: base.filter((p) => p.used && status(p).kind === 'risk').length,
+    lockRisk: base.filter((p) => p.project && status(p).kind === 'risk').length,
     update: base.filter((p) => p.check?.update === 'available').length,
-    unknown: base.filter((p) => securityStatus(p).incomplete).length,
+    unknown: base.filter((p) => status(p).incomplete).length,
     checked: base.filter((p) => p.check?.securityAt).length,
     total: base.length,
   };
   const selected = base.filter(
     (p) =>
       filter === 'all' ||
-      (filter === 'active-risk' && p.used && securityStatus(p).kind === 'risk') ||
-      (filter === 'lock-risk' && p.project && securityStatus(p).kind === 'risk') ||
-      (filter === 'risk' && securityStatus(p).kind === 'risk') ||
+      (filter === 'active-risk' && p.used && status(p).kind === 'risk') ||
+      (filter === 'lock-risk' && p.project && status(p).kind === 'risk') ||
+      (filter === 'risk' && status(p).kind === 'risk') ||
       (filter === 'update' && p.check?.update === 'available') ||
-      (filter === 'unknown' && securityStatus(p).incomplete)
+      (filter === 'unknown' && status(p).incomplete)
   );
   selected.sort(
     (a, b) =>
       Number(b.used) - Number(a.used) ||
-      Number(securityStatus(b).kind === 'risk') - Number(securityStatus(a).kind === 'risk') ||
-      (SEVERITY[securityStatus(b).severity]?.[1] || 0) -
-        (SEVERITY[securityStatus(a).severity]?.[1] || 0) ||
+      Number(status(b).kind === 'risk') - Number(status(a).kind === 'risk') ||
+      (SEVERITY[status(b).severity]?.[1] || 0) -
+        (SEVERITY[status(a).severity]?.[1] || 0) ||
       Number(b.check?.update === 'available') - Number(a.check?.update === 'available') ||
       nameOf(a).localeCompare(nameOf(b), localeTag()) ||
       compare(parts(b.version) || [], parts(a.version) || [])

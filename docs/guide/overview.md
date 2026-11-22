@@ -6,6 +6,7 @@ Local Panel shows local projects, processes, ports, logs, and resource history o
 | --- | --- |
 | Install the panel | [Getting started](./getting-started.md) |
 | Find a service, port, or log | [Interface](./interface.md) |
+| See CPU, memory, and token cost for local AI tools | [AI](./interface.md#ai) |
 | Understand charts and health | [Monitoring](./monitoring.md) |
 | Set up the menu bar and notifications | [macOS](./macos.md) |
 | Check installed versions | [Versions & CVE](./software.md) |
