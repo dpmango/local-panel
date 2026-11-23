@@ -1,20 +1,35 @@
 import AppKit
 
-let panelMenuLegend = panelText("В значке сверху CPU, снизу RAM (RSS). Внешние дуги: одно ядро / 1 ГиБ. Внутренние дуги растут до красного порога.")
+func panelMenuLegend(_ scale: PanelMenuScale) -> String {
+    let format = FloatingPointFormatStyle<Double>.number.locale(Locale(identifier: panelLanguage))
+        .precision(.significantDigits(1...16))
+    let cpu = scale.cpuPercent.formatted(format)
+    let memory = scale.memoryGiB.formatted(format)
+    return panelText("Полные внешние дуги: CPU \(cpu)%, RAM \(memory) ГиБ. Внутренние дуги показывают превышение.")
+}
+
+private func panelStatusScales(resources: PanelResourceSummary?, fresh: Bool) ->
+    (cpu: PanelResourceScale, memory: PanelResourceScale, missing: Bool) {
+    let cpu = fresh ? resources?.cpuPercent : nil
+    let memory = fresh ? resources?.memoryBytes.map { $0 / 1_073_741_824 } : nil
+    let scale = resources?.menuScale ?? .standard
+    return (
+        PanelResourceScale(value: cpu, capacity: resources?.host.map { $0.cpuCount * 100 }, fullScale: scale.cpuPercent),
+        PanelResourceScale(value: memory, capacity: resources?.host.map { $0.memoryBytes / 1_073_741_824 }, fullScale: scale.memoryGiB),
+        cpu == nil && memory == nil
+    )
+}
 
 func panelMenuImage(resources: PanelResourceSummary?, fresh: Bool, dark: Bool) -> NSImage {
-    let cpu = fresh ? resources?.cpuPercent : nil
-    let memory = fresh ? resources?.memoryBytes.map { $0 / 1_073_741_824 * 100 } : nil
-    let scales = [cpu.map { PanelResourceScale(value: $0, capacity: resources?.host.map { $0.cpuCount * 100 }) },
-                  memory.map { PanelResourceScale(value: $0, capacity: resources?.host.map { $0.memoryBytes / 1_073_741_824 * 100 }) }]
-    let colored = scales.contains { $0?.overflowZone != nil }
+    let (cpu, memory, missing) = panelStatusScales(resources: resources, fresh: fresh)
+    let scales = [cpu, memory]
+    let colored = scales.contains { $0.overflowZone != nil }
     let ink = colored ? panelMenuColor(dark ? 0xF0F3FA : 0x222936) : NSColor.black
     let track = ink.withAlphaComponent(dark ? 0.33 : 0.35)
     let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { _ in
         for (index, scale) in scales.enumerated() {
             let top = index == 0
             panelMenuArc(top: top, radius: 7.7, fraction: 1, color: track, width: 1.4)
-            guard let scale else { continue }
             let color: NSColor
             switch scale.overflowZone {
             case .green: color = panelMenuColor(dark ? 0x77DBA6 : 0x167044)
@@ -25,7 +40,7 @@ func panelMenuImage(resources: PanelResourceSummary?, fresh: Bool, dark: Bool) -
             panelMenuArc(top: top, radius: 7.7, fraction: scale.fraction, color: color, width: 2)
             panelMenuArc(top: top, radius: 4.75, fraction: scale.overflowFraction, color: color, width: 1.55)
         }
-        if cpu == nil && memory == nil {
+        if missing {
             let dash = NSBezierPath()
             dash.move(to: NSPoint(x: 7.5, y: 10))
             dash.line(to: NSPoint(x: 12.5, y: 10))
@@ -43,10 +58,7 @@ func panelMenuImage(resources: PanelResourceSummary?, fresh: Bool, dark: Bool) -
 // Cheap identity of everything that changes the menu-bar drawing. Redrawing the status item is
 // one of the most expensive things this app does per second, so identical geometry is skipped.
 func panelStatusImageKey(resources: PanelResourceSummary?, fresh: Bool, dark: Bool) -> String {
-    let cpu = fresh ? resources?.cpuPercent : nil
-    let memory = fresh ? resources?.memoryBytes.map { $0 / 1_073_741_824 * 100 } : nil
-    let cpuScale = PanelResourceScale(value: cpu, capacity: resources?.host.map { $0.cpuCount * 100 })
-    let memoryScale = PanelResourceScale(value: memory, capacity: resources?.host.map { $0.memoryBytes / 1_073_741_824 * 100 })
+    let (cpuScale, memoryScale, missing) = panelStatusScales(resources: resources, fresh: fresh)
     func step(_ value: Double) -> Int { Int((value * 200).rounded()) }
     func zone(_ value: PanelResourceScale.OverflowZone?) -> String {
         switch value {
@@ -56,7 +68,7 @@ func panelStatusImageKey(resources: PanelResourceSummary?, fresh: Bool, dark: Bo
         case nil: return "-"
         }
     }
-    return [fresh ? "1" : "0", dark ? "d" : "l", cpu == nil && memory == nil ? "-" : "+",
+    return [fresh ? "1" : "0", dark ? "d" : "l", missing ? "-" : "+",
             String(step(cpuScale.fraction)), String(step(cpuScale.overflowFraction)), zone(cpuScale.overflowZone),
             String(step(memoryScale.fraction)), String(step(memoryScale.overflowFraction)), zone(memoryScale.overflowZone)]
         .joined(separator: ":")
@@ -87,5 +99,6 @@ func panelMenuTooltip(resources: PanelResourceSummary?, notice: String?, issueCo
     let memory = resources.memoryBytes.map(panelMemory) ?? panelText("нет данных")
     let cpuShare = resources.cpuFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
     let memoryShare = resources.memoryFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
-    return panelText("Local Panel — нагрузка проектов\nСверху CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСнизу RAM (RSS): \(memory) · \(memoryShare) памяти Mac\nВнешние дуги: одно ядро / 1 ГиБ. Внутренние дуги растут до красного порога.\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти.")
+    let legend = panelMenuLegend(resources.menuScale)
+    return panelText("Local Panel — нагрузка проектов\nСверху CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСнизу RAM (RSS): \(memory) · \(memoryShare) памяти Mac\n\(legend)\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти.")
 }

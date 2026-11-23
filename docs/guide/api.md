@@ -9,6 +9,7 @@ Local JSON API for observing projects and managing explicitly enabled services. 
 | Monitoring suggestions | `POST /api/projects/setup` with `{ projectId }` |
 | History and logs | `GET /api/history`, `GET /api/logs` |
 | Monitoring interval | `GET/PUT /api/monitoring` |
+| Menu bar scales | `menuScale` in the snapshot, `PUT /api/menu-scale` |
 | Service control | `POST /api/control` |
 | Tokens and cost | `GET /api/ai-usage` |
 | Versions and CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
@@ -28,7 +29,7 @@ The dashboard reads existing snapshots, software reports, and events. It adds no
 - History supports process groups `main` and `background`. Group peaks can occur at different times and need not sum to the total peak. Old/mixed history without group evidence omits `groups`; data is not reconstructed.
 - The history hash parameter `actions=1` preserves the project-actions filter across navigation.
 - The AI view reads `aiTools` from the same snapshot. Each entry has a tool `id` and `groups` with `id` (`browser`, `mcp`, `repl`, or `core`), `processCount`, `cpuPercent`, and `memoryBytes` (summed RSS). The field is absent before collection and empty when no recognized tools are running. The view hides stale readings.
-- `GET /api/ai-usage?period=week|month|quarter|year` (default `month`) returns the cached codeburn report for the selected period: the last 7, 30, 90, or 365 days. The first read starts a background refresh; while `refreshing` or `status="loading"`, the client polls every 2 seconds, then once a minute. Each period has token totals, API-equivalent cost, calls, per-tool rows, and `models` with the top three models by tokens. `refreshedAt` reflects the selected period. Token totals include free models. `daily` contains known dates from the last 365 days. The panel refreshes the local cache when it falls behind and reads today from a live report. Missing dates have unknown usage. `costUSD` is a rate-card estimate, not an invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; older versions set `outdated`. Paths and session text are not returned.
+- `GET /api/ai-usage?period=week|month|quarter|year` (default `month`) returns the cached codeburn report for the selected period: the last 7, 30, 90, or 365 days. The first read starts a background refresh; while `refreshing` or `status="loading"`, the client polls every 2 seconds, then once a minute. Each period has token totals, API-equivalent cost, calls, per-tool rows, and `models` with the top three models by tokens. `refreshedAt` reflects the selected period. Token totals include free models. `previousTokens` is the token count for the preceding range of the same length, or `null` while unavailable. `daily` contains known dates from the last 365 days. The panel refreshes the local cache when it falls behind and reads today from a live report. Missing dates have unknown usage. `costUSD` is a rate-card estimate, not an invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; older versions set `outdated`. Paths and session text are not returned.
 
 </details>
 
@@ -87,6 +88,7 @@ Mutations require JSON up to 64 KiB and `X-Panel-Token`. A revision/operation co
 | `GET /api/logs` | Project stream or registered `source`, with optional `lines`; never an arbitrary path |
 | `POST /api/control` | `{ projectId, serviceId, action, operationId, expectedLabel }`; action is start/stop/restart |
 | `GET/PUT /api/monitoring` | `{ intervalMs }`; numeric 1000/2000/5000/10000/30000, default 5000; invalid values return 400 |
+| `PUT /api/menu-scale` | `{ cpuPercent, memoryGiB }`; both must be finite numbers greater than zero. Defaults are 100 and 1. Returns the saved pair, which appears as `menuScale` in the next snapshot. |
 | `GET/PUT /api/notifications` | `{ enabled, available, lastSubmittedAt, error }`; PUT accepts `{ enabled }` |
 | `POST /api/notifications/test` | Fixed notification; 409 when disabled/cancelled, 503 on delivery-command error |
 
@@ -145,6 +147,7 @@ type Port = {
 };
 type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
+  menuScale?: { cpuPercent: number; memoryGiB: number };
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
 };

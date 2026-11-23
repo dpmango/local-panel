@@ -47,6 +47,14 @@ import Foundation
                     "stale status uses a distinct key")
         try require(statusKey != panelStatusImageKey(resources: total, fresh: true, dark: false),
                     "appearance changes the status key")
+        let adjusted = snapshots["customScale"]!.resources
+        try require(adjusted.menuScale.cpuPercent == 400 && adjusted.menuScale.memoryGiB == 2.5,
+                    "decode the persisted scale in the native snapshot")
+        try require(statusKey != panelStatusImageKey(resources: adjusted, fresh: true, dark: true) &&
+                    panelMenuImage(resources: adjusted, fresh: true, dark: true).isTemplate,
+                    "same readings use the configured arcs and invalidate the cached image")
+        try require(panelMenuTooltip(resources: adjusted, notice: nil, issueCount: 0).contains("400%"),
+                    "tooltip refreshes with the configured CPU scale")
         let emptyResources = PanelResourceSummary(projects: [], host: fresh.host)
         let stoppedResources = PanelResourceSummary(projects: [fresh.visibleProjects[0]], host: fresh.host)
         try require(emptyResources.cpuPercent == nil && stoppedResources.cpuPercent == 0 &&
@@ -61,6 +69,8 @@ import Foundation
         let staleQueue = snapshots["staleQueue"]!.projects[0].services[0].workerTasks!
         try require(staleQueue.isFresh(at: now) && !staleQueue.queue!.isFresh(at: now), "live worker with stale queue")
         let legacy = snapshots["legacy"]!
+        try require(legacy.resources.menuScale.cpuPercent == 100 && legacy.resources.menuScale.memoryGiB == 1,
+                    "older server snapshots keep the original scales")
         try require(legacy.isFresh(at: now) && legacy.projects[0].services[0].workerTasks == nil, "optional API extensions")
         try require(legacy.host == nil, "older snapshots without host remain readable")
         try require(legacy.resources.cpuPercent == 230 && legacy.resources.cpuFraction == nil && legacy.resources.incomplete,
@@ -91,6 +101,12 @@ import Foundation
         let noCapacity = PanelResourceScale(value: 200, capacity: nil)
         try require(noCapacity.fraction == 1 && noCapacity.overflowFraction == 0 && noCapacity.overflowZone == nil,
                     "missing host keeps the base scale without inventing warning levels")
+        try require(PanelResourceScale(value: 100, capacity: 800, fullScale: 200).fraction == 0.5 &&
+                    PanelResourceScale(value: 2, capacity: 16, fullScale: 4).fraction == 0.5,
+                    "custom CPU and RAM thresholds set the outer-arc fractions")
+        let aboveRed = PanelResourceScale(value: 750, capacity: 800, fullScale: 700)
+        try require(aboveRed.overflowFraction == 1 && aboveRed.overflowZone == .red,
+                    "overflow is already red when the configured full scale exceeds the red threshold")
         let web = snapshots["web"]!.projects[0].services[0]
         try require(web.browserURL(for: 3048)?.absoluteString == "http://127.0.0.1:3048/dashboard", "frontend port preserves its configured local destination")
         try require(web.browserURL(for: 9999) == nil, "unregistered port is not opened")

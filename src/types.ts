@@ -9,6 +9,8 @@ export const MONITORING_INTERVALS = [1000, 2000, 5000, 10000, 30000] as const;
 export const DEFAULT_MONITORING_INTERVAL_MS = 5000;
 export type MonitoringInterval = typeof MONITORING_INTERVALS[number];
 export type MonitoringSettings = { intervalMs: MonitoringInterval };
+export type MenuScale = { cpuPercent: number; memoryGiB: number };
+export const DEFAULT_MENU_SCALE: MenuScale = { cpuPercent: 100, memoryGiB: 1 };
 export type Activity = { state: 'ok' | 'stale' | 'unknown' | 'not-configured'; heartbeatAt: string | null; lastSuccessAt: string | null; detail: string };
 export type ActivityConfig = { heartbeat?: string; heartbeatField?: string; maxAgeSeconds?: number; successLog?: string; successContains?: string };
 export type WorkerTask = { id: string; kind: string; attempt: number; startedAt: string | null; durationSeconds: number | null; lastProgressAt: string | null; progressAgeSeconds: number | null; progressKind: 'started' | 'rpc_complete' | 'finished' | null; pause: { reason: string; until: string; remainingSeconds: number } | null };
@@ -82,6 +84,7 @@ export type AiUsageReport = {
   errorCode: AiUsageErrorCode;
   period: AiUsagePeriodKey;
   usage: AiUsagePeriod | null;
+  previousTokens: number | null;
   today: AiUsagePeriod | null;
   daily: AiUsageDay[];
 };
@@ -89,6 +92,7 @@ export type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
+  menuScale?: MenuScale;
   chatgpt?: ChatGPTProcessGroup[];
   aiTools?: AiToolUsage[];
   issues?: Issue[]; resumedAt?: string | null; historySince?: string | null; projectOrder?: string[];

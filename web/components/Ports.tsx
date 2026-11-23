@@ -29,19 +29,19 @@ export function Ports(props: PanelProps) {
   return (
     <section
       id="ports-view"
-      class="ports-view"
+      class="page-view"
       aria-labelledby="ports-heading"
       hidden={panel.route().view !== 'ports'}
     >
-      <div class="ports-heading">
+      <header class="page-heading">
         <div>
           <h1 id="ports-heading">{t("Занятые порты")}</h1>
-          <p>{t("Слушающие TCP-порты и процессы, которым они принадлежат.")}</p>
+          <p class="page-description">{t("Слушающие TCP-порты и процессы, которым они принадлежат.")}</p>
         </div>
         <span id="port-result-count" class="section-context">
           {rows().length} {t(" из ")}{ports().length}
         </span>
-      </div>
+      </header>
       <div class="ports-controls">
         <label class="search-field">
           <Icon name="search" />

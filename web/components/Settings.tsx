@@ -1,13 +1,14 @@
 import { t, locale, localeTag } from "../i18n.ts";
+import { DropdownMenu } from '@kobalte/core/dropdown-menu';
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import type { Accessor, JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { Icon } from './ui.tsx';
 import { SelectControl } from './SelectControl.tsx';
-import type { PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
+import type { MenuScale, PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
 import type { SetupRole, SetupSuggestion } from '../../src/types.ts';
-import { ApiError, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
+import { ApiError, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
 
 type FieldProps = {
   label: string;
@@ -120,6 +121,174 @@ function Field(props: FieldProps) {
         <span class="field-hint">{props.hint}</span>
       </Show>
     </label>
+  );
+}
+
+const menuScaleFields = [
+  { key: 'cpuPercent', name: 'CPU', unit: '%', label: "Полная шкала CPU, %", presets: [50, 100, 200, 400] },
+  { key: 'memoryGiB', name: 'RAM', unit: 'ГиБ', label: "Полная шкала RAM, ГиБ", presets: [0.5, 1, 2, 4, 8] },
+] as const;
+
+type ScaleField = (typeof menuScaleFields)[number];
+type ScaleDraft = { choice: string; text?: string };
+
+function parseScale(text: string) {
+  const decimal = text.trim().replace(',', '.');
+  return /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(decimal) ? Number(decimal) : NaN;
+}
+
+function validScale(value: number) {
+  return Number.isFinite(value) && value > 0;
+}
+
+function MenuScaleSettings({ panel }: PanelProps) {
+  const saved = () => panel.snapshot()?.menuScale ?? DEFAULT_MENU_SCALE;
+  const [draft, setDraft] = createSignal<Partial<Record<keyof MenuScale, ScaleDraft>>>({});
+  const [pending, setPending] = createSignal(false);
+  const hasSavedPreset = (field: ScaleField) => (field.presets as readonly number[]).includes(saved()[field.key]);
+  const choice = (field: ScaleField) => draft()[field.key]?.choice ?? (hasSavedPreset(field) ? String(saved()[field.key]) : 'custom');
+  function customText(field: ScaleField) {
+    const preset = choice(field);
+    const initial = hasSavedPreset(field) && preset !== 'custom' ? Number(preset) : saved()[field.key];
+    return draft()[field.key]?.text ?? initial.toLocaleString(localeTag(), { useGrouping: false, maximumSignificantDigits: 17 });
+  }
+  const scale = createMemo(() => {
+    const result = { ...saved() };
+    for (const field of menuScaleFields) {
+      result[field.key] = choice(field) === 'custom' ? parseScale(customText(field)) : Number(choice(field));
+    }
+    return result;
+  });
+  const valid = () => Object.values(scale()).every(validScale);
+  const changed = () => scale().cpuPercent !== saved().cpuPercent || scale().memoryGiB !== saved().memoryGiB;
+  const ready = () => panel.sessionReady() && !!panel.snapshot();
+  const canSave = () => ready() && !pending() && valid() && changed();
+
+  function choose(field: ScaleField, next: string) {
+    const text = next === 'custom' || !hasSavedPreset(field) ? customText(field) : draft()[field.key]?.text;
+    setDraft(previous => ({ ...previous, [field.key]: { choice: next, text } }));
+  }
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (!canSave()) return;
+    setPending(true);
+    try {
+      if (await panel.changeMenuScale(scale())) {
+        setDraft(Object.fromEntries(menuScaleFields
+          .filter(field => choice(field) === 'custom' && hasSavedPreset(field))
+          .map(field => [field.key, { choice: 'custom' }])));
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <article class="settings-card menu-scale-settings">
+      <header>
+        <h2 id="menu-scale-title">{t("Индикатор в строке меню")}</h2>
+        <p class="page-description">{t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}</p>
+      </header>
+      <form aria-labelledby="menu-scale-title" aria-busy={pending()} onSubmit={save}>
+        <div class="menu-scale-fields">
+          <For each={menuScaleFields}>
+            {field => (
+              <div class="settings-scale-row">
+                <span class="settings-scale-label">
+                  {field.name} <span class="settings-unit">{t(field.unit)}</span>
+                </span>
+                <div class="settings-scale-controls">
+                  <SelectControl
+                    label={t(field.label)}
+                    value={choice(field)}
+                    disabled={!ready() || pending()}
+                    onChange={next => choose(field, next)}
+                    options={[
+                      ...field.presets.map(preset => {
+                        const formatted = preset.toLocaleString(localeTag());
+                        return { value: String(preset), label: field.key === 'cpuPercent' ? `${formatted}%` : t("{0} ГиБ", { 0: formatted }) };
+                      }),
+                      { value: 'custom', label: t("Своё значение") },
+                    ]}
+                  />
+                  <Show when={choice(field) === 'custom'}>
+                    <div class="form-field menu-scale-custom">
+                      <input
+                        type="text" inputmode="decimal" autocomplete="off"
+                        value={customText(field)}
+                        readonly={pending()} aria-label={t(field.label)}
+                        aria-invalid={!validScale(scale()[field.key])}
+                        aria-describedby={!validScale(scale()[field.key]) ? `menu-scale-${field.key}-error` : undefined}
+                        onInput={event => {
+                          const text = event.currentTarget.value;
+                          setDraft(previous => ({ ...previous, [field.key]: { choice: 'custom', text } }));
+                        }}
+                      />
+                      <p class="menu-scale-error" id={`menu-scale-${field.key}-error`} aria-live="polite">
+                        <Show when={!validScale(scale()[field.key])}>{t("Введите число больше нуля.")}</Show>
+                      </p>
+                    </div>
+                  </Show>
+                </div>
+              </div>
+            )}
+          </For>
+        </div>
+        <div class="menu-scale-footer">
+          <Show when={changed()}>
+            <span class="menu-scale-status">{t("Изменения не сохранены")}</span>
+          </Show>
+          <button type="submit" class="button" classList={{ 'button-primary': canSave(), 'button-link': !canSave() }} aria-disabled={!canSave()}>
+            {t("Сохранить")}
+          </button>
+        </div>
+      </form>
+    </article>
+  );
+}
+
+function MonitoringSettings({ panel }: PanelProps) {
+  return (
+    <article class="settings-card settings-monitoring">
+      <h2 id="monitoring-interval-label">{t("Интервал мониторинга")}</h2>
+      <fieldset
+        class="settings-fieldset"
+        aria-labelledby="monitoring-interval-label"
+        aria-describedby="monitoring-hint"
+        aria-busy={panel.monitoringPending()}
+        disabled={!panel.sessionReady() || !panel.snapshot()}
+        onKeyDown={event => {
+          if (panel.monitoringPending() && (event.key.startsWith('Arrow') || event.key === ' ')) event.preventDefault();
+        }}
+      >
+        <div class="settings-options">
+          <For each={MONITORING_INTERVALS}>
+            {interval => (
+              <label class="settings-option">
+                <input
+                  type="radio" name="monitoringInterval" value={interval}
+                  checked={(panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS) === interval}
+                  onClick={event => { if (panel.monitoringPending()) event.preventDefault(); }}
+                  onChange={async event => {
+                    const input = event.currentTarget;
+                    await panel.changeMonitoringInterval(Number(input.value));
+                    const selected = input.closest('fieldset')?.querySelector<HTMLInputElement>(
+                      `input[value="${panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS}"]`
+                    );
+                    if (selected) selected.checked = true;
+                  }}
+                />
+                <span>{t("{0} с", { 0: interval / 1000 })}</span>
+              </label>
+            )}
+          </For>
+        </div>
+      </fieldset>
+      <p class="page-description" id="monitoring-hint">
+        {t("По умолчанию — 5 секунд. Новые процессы и порты обнаруживаются не чаще раза в 10 секунд. Журналы обновляются отдельно.")}
+      </p>
+    </article>
   );
 }
 
@@ -396,6 +565,7 @@ export function Settings(props: PanelProps) {
   let fields!: HTMLDivElement;
   const [pending, setPending] = createSignal(false),
     [catalogFilter, setCatalogFilter] = createSignal('current'),
+    [projectMenu, setProjectMenu] = createSignal<string>(),
     [message, setMessage] = createSignal(''),
     [messageError, setMessageError] = createSignal(false),
     [editorMessage, setEditorMessage] = createSignal(''),
@@ -431,6 +601,7 @@ export function Settings(props: PanelProps) {
     setMessage('');
     setEditorMessage('');
   }, { defer: true }));
+  createEffect(on(() => panel.route().view, () => setProjectMenu(undefined), { defer: true }));
   function feedback(text: string, error = false, editor = false) {
     (editor ? setEditorMessage : setMessage)(text);
     (editor ? setEditorError : setMessageError)(error);
@@ -697,149 +868,133 @@ export function Settings(props: PanelProps) {
   }
   return (
     <>
-      <div class="page-heading">
-        <div>
-          <h1>{t("Настройки проектов")}</h1>
-          <p class="page-description">
-            {t("Состав компонентов, проверки и источники активности. Сохранение не выполняет команды.")}</p>
+      <header class="page-heading">
+        <h1>{t("Настройки")}</h1>
+      </header>
+      <div class="settings-layout">
+        <div class="settings-preferences">
+          <MonitoringSettings panel={panel} />
+          <MenuScaleSettings panel={panel} />
         </div>
-        <div class="settings-header-actions">
-          <SelectControl
-            label={t("Проекты в настройках")}
-            value={catalogFilter()}
-            disabled={pending()}
-            onChange={setCatalogFilter}
-            options={[
-              { value: 'current', label: t("Без архивных") },
-              { value: 'all', label: t("Все, включая архив") },
-            ]}
-          />
-          <button type="button" class="button button-quiet" disabled={pending()} onClick={reload}>
-            {t("Обновить каталог")}</button>
-          <button
-            type="button"
-            class="button button-link"
-            disabled={pending() || !panel.registry()}
-            onClick={() => panel.openEditor()}
-          >
-            <Icon name="plus" />
-            {t("Добавить проект")}</button>
-        </div>
-      </div>
-      <Show when={t(message())}>
-        <div
-          class="notice action-notice"
-          classList={{ 'notice-error': messageError() }}
-          role="status"
-        >
-          {t(message())}
-        </div>
-      </Show>
-      <div class="settings-list">
-        <article class="settings-project">
-          <div class="settings-project-info">
-            <h2>{t("Мониторинг")}</h2>
-            <p class="page-description" id="monitoring-hint">
-              {t("По умолчанию — 5 секунд. Новые процессы и порты обнаруживаются не чаще раза в 10 секунд. Журналы обновляются отдельно.")}
-            </p>
-          </div>
-          <fieldset
-            class="monitoring-interval-field"
-            role="radiogroup"
-            aria-describedby="monitoring-hint"
-            aria-labelledby="monitoring-interval-label"
-            disabled={panel.monitoringPending() || !panel.sessionReady() || !panel.snapshot()}
-          >
-            <legend id="monitoring-interval-label">{t("Интервал мониторинга")}</legend>
-            <div class="monitoring-interval-options">
-              <For each={MONITORING_INTERVALS}>
-                {(interval) => (
-                  <label class="monitoring-interval-option">
-                    <input
-                      type="radio"
-                      name="monitoringInterval"
-                      value={interval}
-                      checked={(panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS) === interval}
-                      onChange={async (event) => {
-                        const input = event.currentTarget;
-                        await panel.changeMonitoringInterval(Number(input.value));
-                        const selected = input.closest('fieldset')?.querySelector<HTMLInputElement>(
-                          `input[value="${panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS}"]`
-                        );
-                        if (selected) selected.checked = true;
-                      }}
-                    />
-                    <span>{t("{0} с", { '0': interval / 1000 })}</span>
-                  </label>
-                )}
-              </For>
+        <section class="settings-catalog" aria-labelledby="settings-catalog-title">
+          <header class="settings-catalog-header">
+            <h2 id="settings-catalog-title">{t("Проекты")}</h2>
+            <div class="settings-catalog-actions">
+              <SelectControl
+                label={t("Проекты в настройках")}
+                value={catalogFilter()}
+                disabled={pending()}
+                onChange={setCatalogFilter}
+                options={[
+                  { value: 'current', label: t("Без архивных") },
+                  { value: 'all', label: t("Все, включая архив") },
+                ]}
+              />
+              <button
+                type="button" class="button button-quiet settings-catalog-refresh"
+                aria-label={t("Обновить каталог")} title={t("Обновить каталог")}
+                disabled={pending()} onClick={reload}
+              >
+                <Icon name="refresh" />
+                <span>{t("Обновить каталог")}</span>
+              </button>
+              <button
+                type="button"
+                class="button button-link"
+                disabled={pending() || !panel.registry()}
+                onClick={() => panel.openEditor()}
+              >
+                <Icon name="plus" />
+                {t("Добавить проект")}
+              </button>
             </div>
-          </fieldset>
-        </article>
-        <For
-          each={projects()}
-          fallback={
-            <p class="settings-empty">
-              {panel.registry()
-                ? t("Нет проектов в этом фильтре. Выберите «Все, включая архив» или добавьте проект.")
-                : t("Загружаем каталог…")}
-            </p>
-          }
-        >
-          {(project) => (
-            <article class="settings-project" classList={{ 'is-hidden': project.hidden }}>
-              <div class="settings-project-info">
-                <h2>
-                  {project.favorite ? '★ ' : ''}
-                  {project.name}
-                </h2>
-                <p class="project-path">{project.path}</p>
-                <div class="settings-project-meta">
-                  {[
-                    project.group,
-                    project.archived ? t("В архиве") : '',
-                    project.hidden ? t("Скрыт") : '',
-                    project.quiet ? t("Без уведомлений") : '',
-                    t("Компонентов: {0}", {"0": project.services.length}),
-                  ]
-                    .filter(Boolean)
-                    .join(' / ')}
-                </div>
-              </div>
-              <div class="settings-project-actions">
-                <button
-                  type="button"
-                  class="button button-link"
-                  disabled={pending()}
-                  onClick={() => panel.openEditor(project.id)}
-                >
-                  {t("Настроить")}</button>
-                <button
-                  type="button"
-                  class="button button-quiet"
-                  disabled={pending()}
-                  onClick={() =>
-                    saveProject(
-                      { ...unwrap(project), archived: !project.archived },
-                      panel.registry()?.revision ?? null,
-                      false,
-                      true
-                    )
-                  }
-                >
-                  {project.archived ? t("Из архива") : t("В архив")}
-                </button>
-                <button
-                  type="button"
-                  class="button button-quiet"
-                  disabled={pending()}
-                  onClick={() => removeProject(project)}
-                >
-                  {t("Удалить настройку")}</button>
-              </div>
-            </article>
-          )}
-        </For>
+          </header>
+          <Show when={t(message())}>
+            <div
+              class="notice action-notice"
+              classList={{ 'notice-error': messageError() }}
+              role="status"
+            >
+              {t(message())}
+            </div>
+          </Show>
+          <div class="settings-list">
+            <For
+              each={projects()}
+              fallback={
+                <p class="settings-empty">
+                  {panel.registry()
+                    ? t("Нет проектов в этом фильтре. Выберите «Все, включая архив» или добавьте проект.")
+                    : t("Загружаем каталог…")}
+                </p>
+              }
+            >
+              {(project) => (
+                <article class="settings-project" classList={{ 'is-hidden': project.hidden }}>
+                  <div class="settings-project-info">
+                    <h3 id={`settings-project-${project.id}`}>
+                      {project.favorite ? '★ ' : ''}
+                      {project.name}
+                    </h3>
+                    <p class="project-path" title={project.path}>{project.path}</p>
+                    <div class="settings-project-meta">
+                      {[
+                        project.group,
+                        project.archived ? t("В архиве") : '',
+                        project.hidden ? t("Скрыт") : '',
+                        project.quiet ? t("Без уведомлений") : '',
+                        t("Компонентов: {0}", {"0": project.services.length}),
+                      ]
+                        .filter(Boolean)
+                        .join(' / ')}
+                    </div>
+                  </div>
+                  <div class="settings-project-actions">
+                    <button
+                      type="button"
+                      class="button button-link"
+                      disabled={pending()}
+                      aria-describedby={`settings-project-${project.id}`}
+                      onClick={() => panel.openEditor(project.id)}
+                    >
+                      {t("Настроить")}</button>
+                    <DropdownMenu
+                      open={projectMenu() === project.id}
+                      onOpenChange={open => setProjectMenu(previous => open ? project.id : previous === project.id ? undefined : previous)}
+                      placement="bottom-end" gutter={6} modal={false}
+                    >
+                      <DropdownMenu.Trigger
+                        class="button button-quiet icon-button settings-project-menu-trigger"
+                        disabled={pending()} aria-label={t("Действия с проектом")} title={t("Действия с проектом")}
+                        aria-describedby={`settings-project-${project.id}`}
+                      >
+                        <Icon name="more" />
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content class="select-menu select-listbox settings-project-menu">
+                          <DropdownMenu.Item
+                            class="select-option"
+                            onSelect={() => void saveProject(
+                              { ...unwrap(project), archived: !project.archived },
+                              panel.registry()?.revision ?? null,
+                              false,
+                              true
+                            )}
+                          >
+                            {project.archived ? t("Из архива") : t("В архив")}
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item class="select-option settings-project-delete" onSelect={() => void removeProject(project)}>
+                            {t("Удалить настройку")}
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu>
+                  </div>
+                </article>
+              )}
+            </For>
+          </div>
+        </section>
       </div>
       <Portal>
         <dialog

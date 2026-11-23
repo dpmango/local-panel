@@ -210,6 +210,7 @@ function failureCode(error: unknown): AiUsageErrorCode {
 
 export class AiUsage {
   private periods = new Map<AiUsagePeriodKey, PeriodState>();
+  private previous = new Map<AiUsagePeriodKey, { day: string; tokens: number }>();
   private failures = new Map<AiUsagePeriodKey, PeriodFailure>();
   private today: PeriodState | null = null;
   private daily: AiUsageDay[] = [];
@@ -217,12 +218,14 @@ export class AiUsage {
   private version: string | null = null;
   private outdated = false;
   private inFlight: Promise<void> | null = null;
+  private stopped = false;
   private children = new Set<ReturnType<typeof Bun.spawn>>();
 
   reportValue(period: AiUsagePeriodKey): AiUsageReport {
     const day = localDay(new Date());
     const cached = this.periods.get(period);
     const state = cached?.day === day ? cached : undefined;
+    const previous = this.previous.get(period);
     const failure = this.failures.get(period);
     if (!this.inFlight) this.schedule(period, state, failure);
     const today = this.today?.day === day ? this.today.period : null;
@@ -239,6 +242,7 @@ export class AiUsage {
       errorCode: failure?.code ?? null,
       period,
       usage: state?.period ?? null,
+      previousTokens: state && previous?.day === day ? previous.tokens : null,
       today,
       daily,
     };
@@ -261,11 +265,13 @@ export class AiUsage {
   }
 
   stop() {
+    this.stopped = true;
     for (const child of this.children) child.kill();
     this.children.clear();
   }
 
   private async run(cli: string, args: string[], timeoutMs = COMMAND_TIMEOUT_MS): Promise<CommandResult> {
+    if (this.stopped) throw new Error('stopped');
     const child = Bun.spawn([cli, ...args], {
       cwd: homedir(), env: commandEnv(cli), stdout: 'pipe', stderr: 'pipe',
     });
@@ -358,8 +364,9 @@ export class AiUsage {
       this.version = await packageVersion(cli);
       const now = new Date();
       const day = localDay(now);
+      const days = AI_USAGE_PERIOD_DAYS[period];
       try {
-        const selected = await this.loadModels(cli, daysAgo(now, AI_USAGE_PERIOD_DAYS[period] - 1), day);
+        const selected = await this.loadModels(cli, daysAgo(now, days - 1), day);
         this.periods.set(period, { period: selected.period, at: Date.now(), day });
         this.failures.delete(period);
         this.outdated = (this.version !== null && !versionAtLeast(this.version, MIN_DSH_FORMAT_VERSION)) || selected.outdated;
@@ -373,6 +380,12 @@ export class AiUsage {
         catch { /* Today's card is optional. */ }
       }
       await this.refreshDaily(cli, dailyNow);
+      if (this.periods.get(period)?.day === day && this.previous.get(period)?.day !== day) {
+        try {
+          const previous = await this.loadModels(cli, daysAgo(now, 2 * days - 1), daysAgo(now, days));
+          this.previous.set(period, { day, tokens: previous.period.tokens.total });
+        } catch { /* The current period remains available if comparison fails. */ }
+      }
     } catch (error) {
       this.fail(period, failureCode(error));
     }

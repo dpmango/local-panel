@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { PanelError } from './errors.ts';
 import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts';
 import { hasHostResourceData, projectHasWorkloads, resourceGroups } from './resources.ts';
-import { DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, type MonitoringInterval, type MonitoringSettings } from './types.ts';
+import { DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, type MenuScale, type MonitoringInterval, type MonitoringSettings } from './types.ts';
 import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, ResourcePeaks, Snapshot } from './types.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -104,6 +104,19 @@ export class Store {
     if (!MONITORING_INTERVALS.includes(intervalMs as MonitoringInterval)) throw new PanelError('Выбери интервал мониторинга: 1, 2, 5, 10 или 30 секунд');
     this.setMeta('monitoring_interval_ms', String(intervalMs));
     return this.getMonitoringSettings();
+  }
+  getMenuScale(): MenuScale {
+    const stored = this.meta('menu_scale');
+    return stored ? JSON.parse(stored) : DEFAULT_MENU_SCALE;
+  }
+  saveMenuScale(cpuPercent: unknown, memoryGiB: unknown): MenuScale {
+    if (typeof cpuPercent !== 'number' || !Number.isFinite(cpuPercent) || cpuPercent <= 0 ||
+        typeof memoryGiB !== 'number' || !Number.isFinite(memoryGiB) || memoryGiB <= 0) {
+      throw new PanelError('Укажи положительные значения для шкал CPU и RAM');
+    }
+    const scale = { cpuPercent, memoryGiB };
+    this.setMeta('menu_scale', JSON.stringify(scale));
+    return scale;
   }
   getCveNotificationKeys(): string[] | null { const value = this.meta('notification_cves'); return value ? JSON.parse(value) : null; }
   saveCveNotificationKeys(keys: string[]) { this.setMeta('notification_cves', JSON.stringify(keys)); }

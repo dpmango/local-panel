@@ -2,7 +2,7 @@ import { t } from '../i18n.ts';
 import type { JSX } from 'solid-js';
 import type { ResourceValue } from '../lib/format.ts';
 import type { Snapshot } from '../types.ts';
-import { createMemo, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { resourceMetrics } from '../lib/format.ts';
 
 const paths: Record<string, string> = {
@@ -18,6 +18,7 @@ const paths: Record<string, string> = {
   edit: 'm4 13-1 4 4-1L17 6l-3-3L4 13zm8-8 3 3',
   search: 'M14.5 8.8a5.7 5.7 0 1 1-11.4 0 5.7 5.7 0 0 1 11.4 0Zm-1.3 4.4L17 17',
   refresh: 'M16.5 8A6.7 6.7 0 1 0 17 11m-.5-3V3m0 5h-5',
+  more: 'M4 10h.1m5.9 0h.1m5.9 0h.1',
 };
 
 export function Icon(props: { name: string }) {
@@ -31,6 +32,37 @@ export function Icon(props: { name: string }) {
         stroke-linejoin="round"
       />
     </svg>
+  );
+}
+
+export function createResourceHighlight<Id extends string>() {
+  const [hovered, setHovered] = createSignal<Id | null>(null);
+  const [focused, setFocused] = createSignal<Id | null>(null);
+  return {
+    active: () => hovered() ?? focused(),
+    hover: (id: Id | null) => setHovered(() => id),
+    focus: (id: Id | null) => setFocused(() => id),
+  };
+}
+
+export function ResourceSegment(props: {
+  percent: number;
+  color: string | undefined;
+  active: boolean;
+  label: string;
+  controls?: string;
+  onHover(active: boolean): void;
+  onFocus(active: boolean): void;
+  onOpen(): void;
+}) {
+  return (
+    <button type="button" class="resource-segment" classList={{ 'is-active': props.active }}
+      style={{ width: `${props.percent}%`, '--segment-color': props.color }}
+      title={props.label} aria-label={props.label} aria-controls={props.controls}
+      onPointerEnter={() => props.onHover(true)} onPointerLeave={() => props.onHover(false)}
+      onFocus={() => props.onFocus(true)} onBlur={() => props.onFocus(false)}
+      onClick={() => props.onOpen()}
+    />
   );
 }
 

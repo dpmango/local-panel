@@ -7,6 +7,7 @@ import type {
   History,
   NotificationReport,
   MonitoringSettings,
+  MenuScale,
   SetupSuggestion,
   ProjectLog,
   LogEntry,
@@ -14,7 +15,7 @@ import type {
   AiUsagePeriodKey,
   AiUsageReport,
 } from '../src/types.ts';
-export { AI_TOOLS, AI_USAGE_PERIODS, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS } from '../src/types.ts';
+export { AI_TOOLS, AI_USAGE_PERIOD_DAYS, AI_USAGE_PERIODS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS } from '../src/types.ts';
 import type { SoftwareReport } from '../src/software-types.ts';
 import type { CatalogItem } from './lib/software.ts';
 import type { summarizeSecurity } from './lib/dashboard.ts';
@@ -45,6 +46,7 @@ export type {
   ControlResult,
   NotificationReport,
   MonitoringSettings,
+  MenuScale,
 } from '../src/types.ts';
 export type {
   SoftwareReport,
@@ -95,6 +97,8 @@ export type LogReport = Omit<ProjectLog, 'projectId'> & {
 export type SoftwareEndpoint = '/api/software' | '/api/software/refresh' | '/api/software/network';
 export type ApiResult<Path extends string> = Path extends '/api/projects/setup'
   ? SetupSuggestion[]
+  : Path extends '/api/menu-scale'
+  ? MenuScale
   : Path extends '/api/session'
   ? { csrfToken: string }
   : Path extends '/api/snapshot'
@@ -172,6 +176,7 @@ export interface Panel {
   changeNotifications(): Promise<void>;
   monitoringPending: Accessor<boolean>;
   changeMonitoringInterval(intervalMs: number): Promise<void>;
+  changeMenuScale(scale: MenuScale): Promise<boolean>;
 }
 export type PanelProps = { panel: Panel };
 

@@ -88,7 +88,7 @@ export function resourceMetrics(value: ResourceValue, snapshot: Snapshot | null 
   };
 }
 
-export function formatTime(value: string | null | undefined) {
+export function formatTime(value: string | null | undefined, seconds = true) {
   if (!value) return '';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -97,7 +97,7 @@ export function formatTime(value: string | null | undefined) {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
+        second: seconds ? '2-digit' : undefined,
       });
 }
 

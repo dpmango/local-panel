@@ -9,7 +9,7 @@ if (process.platform !== 'darwin') process.exit(0);
 const root = resolve(import.meta.dir, '..');
 const app = join(root, 'data', 'Local Panel.app');
 const source = join(root, 'native', 'notifications.swift');
-const svg = await readFile(join(root, 'public', 'favicon.svg'), 'utf8');
+const svg = await readFile(join(root, 'native', 'notifications-icon.svg'), 'utf8');
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>

@@ -59,6 +59,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
   const projectsRoot = options.projectsRoot ? await realpath(options.projectsRoot) : undefined;
   if (projectsRoot && !(await stat(projectsRoot)).isDirectory()) throw new Error('Expected a directory for --projects-root');
   const store = new Store(options.dbPath ?? resolve(ROOT, 'data/panel.sqlite'), seed, { projectsRoot });
+  let menuScale = store.getMenuScale();
   const controls = new Controls(store);
   const health = new HealthTracker(store.getOpenIssues());
   const notifications = new Notifications(store);
@@ -84,6 +85,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
     monitor.config = store.getConfigs();
   }, store.getMonitoringSettings().intervalMs, projectsRoot);
   monitor.snapshot.projectOrder = store.getProjectOrder();
+  const snapshot = () => ({ ...monitor.snapshot, menuScale });
   const software = new SoftwareMonitor(store, () => ({ config: store.getConfigs(), snapshot: monitor.snapshot }), options.softwareNetwork ?? true, report => { void notifications.observeSoftware(report); });
   const refresh = () => { monitor.config = store.getConfigs(); monitor.snapshot.projectOrder = store.getProjectOrder(); void monitor.scan(); };
   const server = Bun.serve({
@@ -105,6 +107,10 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
             const settings = store.saveMonitoringInterval(input?.intervalMs);
             monitor.setIntervalMs(settings.intervalMs);
             return json(settings);
+          }
+          if (request.method === 'PUT' && url.pathname === '/api/menu-scale') {
+            menuScale = store.saveMenuScale(input?.cpuPercent, input?.memoryGiB);
+            return json(menuScale);
           }
           if (request.method === 'PUT' && url.pathname === '/api/notifications') {
             if (typeof input?.enabled !== 'boolean') throw new PanelError('Укажи enabled: true или false');
@@ -164,7 +170,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         try { return json(store.history(url.searchParams.get('project') || undefined, hours, url.searchParams.get('service') || undefined, url.searchParams.get('actions') === '1')); }
         catch (error) { return json({ error: error instanceof PanelError ? error.message : 'Не удалось прочитать историю' }, error instanceof PanelError ? error.status : 500); }
       }
-      if (url.pathname === '/api/snapshot') return json(monitor.snapshot);
+      if (url.pathname === '/api/snapshot') return json(snapshot());
       if (url.pathname === '/api/logs') {
         const projectId = url.searchParams.get('project');
         if (projectId) {
@@ -180,7 +186,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
       }
       if (url.pathname === '/api/events') {
         // Конечный SSE-ответ освобождает HTTP/1-слоты и сохраняет совместимость старых EventSource.
-        return new Response(`retry: ${monitor.snapshot.intervalMs}\nevent: snapshot\ndata: ${JSON.stringify(localizeResponse(monitor.snapshot, locale))}\n\n`, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
+        return new Response(`retry: ${monitor.snapshot.intervalMs}\nevent: snapshot\ndata: ${JSON.stringify(localizeResponse(snapshot(), locale))}\n\n`, { headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' } });
       }
       const staticFiles: Record<string, [string, string]> = {
         '/': ['../dist/index.html', 'text/html; charset=utf-8'], '/app.js': ['../dist/app.js', 'text/javascript; charset=utf-8'],

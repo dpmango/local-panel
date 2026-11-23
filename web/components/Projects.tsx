@@ -279,13 +279,16 @@ function ProjectSidebar(props: PanelProps) {
   }
   onCleanup(finishDrag);
 
-  return (
-    <aside class="project-sidebar" aria-label={t("Выбор проекта")}>
-      <div class="sidebar-heading">
+  const heading = (
+    <header class="page-heading">
+      <div class="project-list-title">
         <h1>{t("Проекты")}</h1>
         <span class="sidebar-count" id="sidebar-count">
+          <span class="sr-only">{t("Проекты")} </span>
           {items().length}
         </span>
+      </div>
+      <div class="project-list-controls">
         <div
           id="project-filter"
           class="project-filter"
@@ -347,6 +350,10 @@ function ProjectSidebar(props: PanelProps) {
           <Icon name="search" />
         </button>
       </div>
+    </header>
+  );
+  const sidebar = (
+    <aside class="project-sidebar" aria-label={t("Выбор проекта")}>
       <label id="project-search-field" class="search-field" hidden={!searchOpen()}>
         <Icon name="search" />
         <input
@@ -495,6 +502,7 @@ function ProjectSidebar(props: PanelProps) {
         {t("Локальные службы этого Mac")}</div>
     </aside>
   );
+  return <>{heading}{sidebar}</>;
 }
 
 function ServiceRow(props: ServiceRowProps) {
@@ -739,7 +747,7 @@ export function Projects(props: PanelProps) {
   return (
     <section
       id="projects-view"
-      class="projects-layout"
+      class="page-view projects-layout"
       aria-label={t("Локальные проекты")}
       hidden={panel.route().view !== 'projects'}
     >
@@ -763,7 +771,7 @@ export function Projects(props: PanelProps) {
             {(selected) => (
               <>
                 <div class="project-title-row">
-                  <h1 class="project-title">{selected().name}</h1>
+                  <h2 class="project-title">{selected().name}</h2>
                   <div class="project-title-actions">
                     <button
                       class="button button-quiet icon-button"

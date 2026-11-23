@@ -6,13 +6,13 @@
 - Discover local Docker Compose services and see their state, health, and port ownership.
 - Choose a workspace folder at startup and set a persistent monitoring interval from 1 to 30 seconds.
 - Browse the web panel and macOS menu in eight languages, with keyboard-friendly menus and localized dates and numbers.
-- Read project CPU and RAM from a single menu bar icon, with color-coded load and exact values on hover.
+- Read project CPU and RAM from a single menu bar icon with color-coded load and exact values on hover, and adjust both scales in Settings. The icon now redraws only when its display changes.
 - Explore five sample projects in the read-only demo, with searchable English and Russian documentation.
 - See builds and test runs separately from services, with CPU and memory split between main services and background processes.
 - Browse large version catalogs without slowing resource updates. Failed package checks no longer postpone a full CVE scan.
-- Compare live CPU and resident memory by tool in the AI view, and find project health, monitoring, and history from a more compact dashboard and toolbar.
-- Compare token usage and the top three models over 7, 30, 90, or 365 days. The AI view and demo include free models and a daily calendar that marks dates with missing data.
-- Keep the macOS menu near idle instead of redrawing its menu bar icon in a loop, while resource data still refreshes every second.
+- Keep navigation and the project list in view while scrolling. Open project health, monitoring, and history from the dashboard, and select a project in History to view its charts.
+- Hover over CPU and RAM segments to identify projects and AI tools, then select a segment for details. Compare token usage with the previous period, see the top models, and inspect daily usage on the calendar.
+- Find page titles and actions in consistent positions, and recognize the panel by its owl icon in the header and browser tab.
 
 ## 0.6.0 — 2026-11-13
 

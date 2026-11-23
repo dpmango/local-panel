@@ -14,6 +14,7 @@ import { summarizeResources } from '../lib/dashboard.ts';
 import { formatBytes, formatCpu, formatMoment, isFreshSnapshot } from '../lib/format.ts';
 import { securityStatus, SEVERITY } from '../lib/software.ts';
 import { hasHostResourceData } from '../../src/resources.ts';
+import { createResourceHighlight, ResourceSegment } from './ui.tsx';
 
 const colors = [
   '#99c4ed',
@@ -106,10 +107,21 @@ function Ranking(props: {
   summary: ReturnType<typeof summarizeResources>;
   palette: Map<string, string>;
   fresh: boolean;
+  highlight: ReturnType<typeof createResourceHighlight<string>>;
 }) {
   const [expanded, setExpanded] = createSignal(false);
   const metric = () => (props.kind === 'cpu' ? 'cpuPercent' : 'memoryBytes');
+  const heading = () => props.kind === 'cpu' ? t("Загрузка CPU") : t("Память RAM");
   const ranked = () => props.summary[props.kind];
+  const active = createMemo(() => ranked().find((project) => project.id === props.highlight.active()));
+  const visible = createMemo(() => {
+    const projects = ranked();
+    if (expanded()) return projects;
+    const highlighted = active();
+    return highlighted && projects.indexOf(highlighted) >= rankingLimit
+      ? [...projects.slice(0, rankingLimit - 1), highlighted]
+      : projects.slice(0, rankingLimit);
+  });
   const total = () => props.summary[metric()];
   const format = (value: number | null) =>
     props.kind === 'cpu' ? formatCpu(value) : formatBytes(value);
@@ -119,25 +131,29 @@ function Ranking(props: {
       ? (project[metric()] / sum) * 100
       : 0;
   };
+  const activeSegment = () => {
+    const project = active();
+    return project !== undefined && share(project) > 0;
+  };
   return (
     <section class={`dashboard-ranking dashboard-ranking-${props.kind}`}>
       <div class="dashboard-ranking-heading">
         <div>
-          <h2>{props.kind === 'cpu' ? t("Загрузка CPU") : t("Память RAM")}</h2>
+          <h2>{heading()}</h2>
           <p>{props.fresh ? t("Сейчас у проектов") : t("Последний снимок проектов")}</p>
         </div>
         <strong class="dashboard-resource-total">{format(total())}</strong>
       </div>
-      <div class="dashboard-distribution" aria-hidden="true">
-        <For
-          each={ranked().filter((project) => hasHostResourceData(project) && project[metric()] > 0)}
-        >
+      <div class="resource-distribution dashboard-distribution" role="group" aria-label={heading()}
+        classList={{ 'is-highlighted': activeSegment() }}>
+        <For each={ranked().filter((project) => share(project) > 0)}>
           {(project) => (
-            <span
-              style={{
-                width: `${share(project)}%`,
-                'background-color': props.palette.get(project.id),
-              }}
+            <ResourceSegment percent={share(project)} color={props.palette.get(project.id)}
+              active={active()?.id === project.id}
+              label={`${t("Открыть проект {0}", {"0": project.name})} · ${heading()} ${format(project[metric()])} · ${formatCpu(share(project))}`}
+              onHover={(over) => props.highlight.hover(over ? project.id : null)}
+              onFocus={(focused) => props.highlight.focus(focused ? project.id : null)}
+              onOpen={() => props.panel.selectProject(project.id)}
             />
           )}
         </For>
@@ -149,11 +165,14 @@ function Ranking(props: {
         }
       >
         <ol id={`dashboard-rank-${props.kind}`} class="dashboard-rank-list">
-          <For each={expanded() ? ranked() : ranked().slice(0, rankingLimit)}>
+          <For each={visible()}>
             {(project) => (
               <li
                 class="dashboard-rank"
-                classList={{ 'dashboard-rank-unknown': !hasHostResourceData(project) }}
+                classList={{
+                  'dashboard-rank-unknown': !hasHostResourceData(project),
+                  'is-active': active()?.id === project.id,
+                }}
                 style={{ '--project-color': props.palette.get(project.id) }}
               >
                 <ProjectLink panel={props.panel} project={project} />
@@ -197,6 +216,12 @@ function Ranking(props: {
 export function Dashboard(props: PanelProps) {
   const panel = props.panel;
   const summary = createMemo(() => summarizeResources(panel.snapshot()));
+  const highlight = createResourceHighlight<string>();
+  createEffect(() => {
+    if (panel.route().view === 'dashboard') return;
+    highlight.hover(null);
+    highlight.focus(null);
+  });
   const fresh = () => isFreshSnapshot(panel.snapshot(), panel.now());
   const security = panel.security;
   const palette = createMemo(
@@ -268,11 +293,11 @@ export function Dashboard(props: PanelProps) {
   return (
     <section
       id="dashboard-view"
-      class="dashboard-view"
+      class="page-view"
       aria-label={t("Общий обзор проектов")}
       hidden={panel.route().view !== 'dashboard'}
     >
-      <header class="dashboard-heading">
+      <header class="page-heading">
         <div>
           <h1>{t("Обзор проектов")}</h1>
           <p class="page-description">{t("Кто потребляет ресурсы и что требует внимания на этом Mac.")}</p>
@@ -300,8 +325,8 @@ export function Dashboard(props: PanelProps) {
       <div class="dashboard-main">
         <div class="dashboard-resource-panel">
           <div class="dashboard-resources" classList={{ 'dashboard-data-stale': !fresh() }}>
-            <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="cpu" />
-            <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="memory" />
+            <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="cpu" highlight={highlight} />
+            <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="memory" highlight={highlight} />
           </div>
           <p class="dashboard-resource-note">
             {t("Видимые проекты с данными: ")}{summary().known.length} {t(" из ")}{summary().projects.length}{t(". Скрытые и архивные проекты не входят в суммы. Общие страницы памяти разных процессов могут учитываться повторно.")}

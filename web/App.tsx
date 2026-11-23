@@ -1,7 +1,7 @@
 import { t, locale, setLocale, supportedLocales } from "./i18n.ts";
 import { SelectControl } from './components/SelectControl.tsx';
 import type { Panel, ConfirmOptions, View } from './types.ts';
-import { createEffect, createMemo, ErrorBoundary, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, ErrorBoundary, For, onCleanup, onMount, Show } from 'solid-js';
 import { createPanel } from './state.ts';
 import { formatTime, isFreshSnapshot } from './lib/format.ts';
 import { Dashboard } from './components/Dashboard.tsx';
@@ -89,49 +89,41 @@ function Panel() {
       : t("Включить системные уведомления");
   const notificationDisabled = () =>
     !panel.sessionReady() || !panel.notificationReport()?.available || panel.notificationPending();
+  const [brandIcon, setBrandIcon] = createSignal<HTMLImageElement>();
   createEffect(() => {
     const count = issues().length;
     document.title = count ? `(${count}) Local Panel` : 'Local Panel';
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
-    if (!count) {
+    const icon = brandIcon();
+    if (!count || !icon) {
+      link.type = 'image/svg+xml';
       link.href = '/favicon.svg';
       return;
     }
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 48;
     const context = canvas.getContext('2d')!;
+    context.drawImage(icon, 0, 0, 48, 48);
+    const label = count > 99 ? '99+' : String(count);
+    const badgeWidth = label.length * 8 + 8;
+    const badgeX = 47 - badgeWidth;
     context.fillStyle = '#e1a19e';
     context.beginPath();
-    context.arc(24, 24, 23, 0, Math.PI * 2);
+    context.roundRect(badgeX, 34, badgeWidth, 13, 5);
     context.fill();
     context.fillStyle = '#17191d';
-    context.font = 'bold 26px sans-serif';
+    context.font = 'bold 12px sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(count > 99 ? '99+' : String(count), 24, 25);
+    context.fillText(label, badgeX + badgeWidth / 2, 40);
+    link.type = 'image/png';
     link.href = canvas.toDataURL();
   });
   return (
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="#/dashboard" aria-label={t("Local Panel — главная")}>
-          <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect
-              x="3.5"
-              y="4.5"
-              width="21"
-              height="19"
-              rx="4"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-            <path
-              d="M9 10v8m5-5v5m5-10v10"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
+          <img src="/favicon.svg" alt="" width="25" height="25" onLoad={(event) => setBrandIcon(event.currentTarget)} />
           <span>Local Panel</span>
         </a>
         <nav class="view-nav" aria-label={t("Разделы панели")}>
@@ -249,7 +241,7 @@ function Panel() {
         <History panel={panel} />
         <section
           id="software-view"
-          class="software-view"
+          class="page-view software-view"
           aria-label={t("Версии, обновления и уязвимости")}
           hidden={panel.route().view !== 'software'}
         >
@@ -257,8 +249,8 @@ function Panel() {
         </section>
         <section
           id="settings-view"
-          class="settings-view"
-          aria-label={t("Настройки проектов")}
+          class="page-view"
+          aria-label={t("Настройки")}
           hidden={panel.route().view !== 'settings'}
         >
           <Settings panel={panel} />

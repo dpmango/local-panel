@@ -32,7 +32,8 @@ const usageModels = [
 ];
 
 export function usage(period: AiUsagePeriodKey, now = new Date()): AiUsageReport {
-  const days = Array.from({ length: AI_USAGE_PERIOD_DAYS.year }, (_, offset) => {
+  const periodDays = AI_USAGE_PERIOD_DAYS[period];
+  const days = Array.from({ length: Math.max(AI_USAGE_PERIOD_DAYS.year, 2 * periodDays) }, (_, offset) => {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
     const activity = offset === 0 ? 3 : (offset * 13 + Math.floor(offset / 7)) % 10;
     const models = usageModels.map(model => ({
@@ -49,8 +50,9 @@ export function usage(period: AiUsagePeriodKey, now = new Date()): AiUsageReport
     status: 'ready', refreshing: false, source: 'codeburn', version: '0.9.28',
     refreshedAt: now.toISOString(), outdated: false, errorCode: null, period,
     today: summarizeCodeburnModels(days[0]!.models),
-    usage: summarizeCodeburnModels(days.slice(0, AI_USAGE_PERIOD_DAYS[period]).flatMap(day => day.models)),
-    daily: days.map(day => {
+    usage: summarizeCodeburnModels(days.slice(0, periodDays).flatMap(day => day.models)),
+    previousTokens: summarizeCodeburnModels(days.slice(periodDays, 2 * periodDays).flatMap(day => day.models)).tokens.total,
+    daily: days.slice(0, AI_USAGE_PERIOD_DAYS.year).map(day => {
       const { tokens, costUSD, calls } = summarizeCodeburnModels(day.models);
       return { date: day.date, tokens: tokens.total, costUSD, calls };
     }).reverse(),

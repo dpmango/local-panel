@@ -689,10 +689,10 @@ export function Software(props: PanelProps) {
   }
   return (
     <>
-      <div class="software-heading">
+      <header class="page-heading">
         <div>
           <h1>{t("Версии и CVE")}</h1>
-          <p class="software-description">
+          <p class="page-description">
             {t("Среды работающих проектов, доступные обновления и совпадения с базами уязвимостей.")}</p>
         </div>
         <button
@@ -707,7 +707,7 @@ export function Software(props: PanelProps) {
               ? t("Проверить сейчас")
               : t("Обновить каталог")}
         </button>
-      </div>
+      </header>
       <Show when={t(error() || panel.softwareError() || panel.software()?.error)}>
         <p class="notice notice-error" role="status">
           {t(error() || panel.softwareError() || panel.software()?.error)}

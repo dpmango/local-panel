@@ -59,7 +59,7 @@ struct PanelMenuView: View {
                         }
                         .disclosureGroupStyle(PanelDisclosureStyle())
                     }
-                    Text(panelMenuLegend)
+                    Text(panelMenuLegend(store.snapshot?.menuScale ?? .standard))
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(.horizontal, 20).padding(.bottom, 16)
             }
@@ -101,7 +101,8 @@ struct PanelMenuView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     PanelResources(cpu: resources?.cpuPercent ?? 0, memory: resources?.memoryBytes ?? 0,
                                    available: store.fresh && resources?.cpuPercent != nil, host: store.snapshot?.host,
-                                   statusImage: panelMenuImage(resources: resources, fresh: store.fresh, dark: colorScheme == .dark))
+                                   statusImage: panelMenuImage(resources: resources, fresh: store.fresh, dark: colorScheme == .dark),
+                                   statusHelp: panelMenuLegend(resources?.menuScale ?? .standard))
                 }
             }
         }
@@ -181,6 +182,7 @@ private struct PanelResources: View {
     let available: Bool
     let host: PanelHost?
     var statusImage: NSImage? = nil
+    var statusHelp: String? = nil
 
     var body: some View {
         HStack(spacing: 7) {
@@ -203,8 +205,7 @@ private struct PanelResources: View {
         }.font(.caption.monospacedDigit()).fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : panelText("Нет текущих данных о нагрузке"))
-            .help(statusImage == nil ? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac.")
-                  : panelMenuLegend)
+            .help(statusHelp ?? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac."))
     }
 
     private func ring(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {

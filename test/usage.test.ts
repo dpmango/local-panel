@@ -83,6 +83,8 @@ case "$*" in
     printf '%s\n' '{"complete":true,"lastComputedDate":"2026-11-20","days":[{"date":"2026-11-20","inputTokens":400}]}' > "$CODEBURN_CACHE_DIR/daily-cache.json"
     ;;
   'models --from 2026-11-22 --to 2026-11-22 --min-cost 0 --format json') printf '[]\n' ;;
+  'models --from 2026-11-08 --to 2026-11-14 --min-cost 0 --format json') printf '[{"totalTokens":125}]\n' ;;
+  'models --from 2026-09-24 --to 2026-10-23 --min-cost 0 --format json') exit 1 ;;
   'models --from '*" --min-cost 0 --format json") printf '[{"model":"Free","totalTokens":500,"costUSD":0}]\n' ;;
   *) exit 1 ;;
 esac
@@ -93,28 +95,34 @@ esac
     await usage.refresh('week');
     const week = usage.reportValue('week');
     expect(week.usage?.models[0]?.tokens).toBe(500);
+    expect(week.previousTokens).toBe(125);
     expect(week.daily.map(day => [day.date, day.tokens])).toEqual([['2026-11-20', 400], ['2026-11-21', 500]]);
 
     setSystemTime(new Date(2026, 10, 21, 23, 58));
     await usage.refresh('year');
     expect(usage.reportValue('week').refreshedAt).toBe(week.refreshedAt);
     expect(usage.reportValue('year').refreshedAt).not.toBe(week.refreshedAt);
+    await usage.refresh('week');
 
     setSystemTime(new Date(2026, 10, 22, 0, 1));
     const rollover = usage.reportValue('week');
     expect(rollover.today).toBeNull();
+    expect(rollover.previousTokens).toBeNull();
     expect(rollover.daily.some(day => day.date >= '2026-11-21')).toBe(false);
     await usage.refresh('week');
     expect(usage.reportValue('week').today?.tokens.total).toBe(0);
     expect(usage.reportValue('week').daily.at(-1)).toEqual({ date: '2026-11-22', tokens: 0, costUSD: 0, calls: 0 });
     await usage.refresh('month');
+    expect(usage.reportValue('month')).toMatchObject({ status: 'ready', errorCode: null, previousTokens: null });
     await usage.refresh('quarter');
 
     const commands = (await readFile(join(dir, 'commands'), 'utf8')).trim().split('\n');
     expect(commands.filter(command => command.startsWith('status'))).toHaveLength(2);
+    expect(commands.filter(command => command.includes('--from 2026-11-08 --to 2026-11-14'))).toHaveLength(1);
     expect(commands).toEqual(expect.arrayContaining([
       'models --from 2026-11-15 --to 2026-11-21 --min-cost 0 --format json',
       'models --from 2025-11-22 --to 2026-11-21 --min-cost 0 --format json',
+      'models --from 2024-11-22 --to 2025-11-21 --min-cost 0 --format json',
       'models --from 2026-10-24 --to 2026-11-22 --min-cost 0 --format json',
       'models --from 2026-08-25 --to 2026-11-22 --min-cost 0 --format json',
     ]));
@@ -140,6 +148,7 @@ test('demo returns a complete usage report for every period', async () => {
     const report = await response.json() as AiUsageReport;
     expect(report.period).toBe(period);
     expect(report.usage?.models).toHaveLength(3);
+    expect(report.previousTokens).toBeGreaterThan(0);
     expect(report.daily).toHaveLength(365);
     expect(report.daily.some(day => day.tokens === 0)).toBe(true);
     expect(report.usage?.tokens.total).toBe(report.daily.slice(-AI_USAGE_PERIOD_DAYS[period]).reduce((total, day) => total + day.tokens, 0));

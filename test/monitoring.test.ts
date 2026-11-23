@@ -47,6 +47,34 @@ test('monitoring API enforces CSRF and updates the running collector', async () 
   } finally { await app.stop(); }
 }, 15000);
 
+test('menu scale defaults, validates both values, and survives a server restart', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'panel-menu-scale-'));
+  const options = { dbPath: join(folder, 'panel.sqlite'), seed: [], softwareNetwork: false };
+  let app = await startServer(0, options);
+  const base = () => `http://127.0.0.1:${app.server.port}`;
+  const scale = async () => (await (await fetch(`${base()}/api/snapshot`)).json()).menuScale;
+  const wanted = { cpuPercent: 200, memoryGiB: 2.5 };
+  try {
+    expect(await scale()).toEqual({ cpuPercent: 100, memoryGiB: 1 });
+    const { csrfToken } = await (await fetch(`${base()}/api/session`)).json();
+    const put = (body: object, token = csrfToken) => fetch(`${base()}/api/menu-scale`, {
+      method: 'PUT',
+      headers: { Origin: base(), 'X-Panel-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect((await put(wanted, 'expired')).status).toBe(403);
+    const saved = await put(wanted);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual(wanted);
+    expect((await put({ cpuPercent: 400, memoryGiB: 0 })).status).toBe(400);
+    expect((await put({ cpuPercent: '400', memoryGiB: 1 })).status).toBe(400);
+    expect(await scale()).toEqual(wanted);
+    await app.stop();
+    app = await startServer(0, options);
+    expect(await scale()).toEqual(wanted);
+  } finally { await app.stop(); await rm(folder, { recursive: true, force: true }); }
+}, 15000);
+
 test('fast samples reuse discovery for ten seconds and changing interval replaces the timer', async () => {
   const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
   const fixture = `

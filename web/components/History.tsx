@@ -22,11 +22,11 @@ export function History(props: PanelProps) {
   return (
     <section
       id="history-view"
-      class="history-view"
+      class="page-view"
       aria-label={t("История наблюдения")}
       hidden={props.panel.route().view !== 'history'}
     >
-      <div class="page-heading">
+      <header class="page-heading">
         <div>
           <h1>{t("История")}</h1>
           <p class="page-description">{t("Ресурсы и события за время работы панели.")}</p>
@@ -76,7 +76,7 @@ export function History(props: PanelProps) {
           >
             {t("Обновить")}</button>
         </div>
-      </div>
+      </header>
       <p class="history-since">
         {history.data()?.since
           ? t("Наблюдение с {0}. {1}Линия — среднее за {2}, полоса — сохранённые пики. Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка. История нагрузки — 30 дней. Время московское.", {"0": formatMoment(series()?.peaks?.since || history.data()?.since), "1": series()?.peaks ? t("Рекорды сохраняются за всё время. ") : '', "2": hours() > 24 ? t("час") : t("минуту")})
@@ -87,11 +87,16 @@ export function History(props: PanelProps) {
       <div class="notice notice-error" role="status" hidden={!history.error()}>
         {t(history.error())}
       </div>
-      <ResourceCharts
-        class="history-charts resource-charts"
-        data={history.data}
-        projectId={projectId}
-      />
+      <Show
+        when={projectId()}
+        fallback={<p class="history-chart-hint">{t("Выберите проект, чтобы посмотреть ресурсы.")}</p>}
+      >
+        <ResourceCharts
+          class="history-charts resource-charts"
+          data={history.data}
+          projectId={projectId}
+        />
+      </Show>
       <div class="section-heading">
         <h2>{projectActions() ? t("Действия с проектами") : t("События")}</h2>
         <span class="section-context">

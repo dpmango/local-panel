@@ -7,7 +7,7 @@
 - The URL preserves the section, project, filters, log, and chart period.
 - Hidden tabs pause browser requests; server monitoring continues.
 
-Overview puts the CPU and RAM rankings side by side, with confirmed issues and CVEs beside them. The Monitoring section below shows worker tasks, TCP listeners, and recent events. Select a project in a ranking to open its processes, or select a summary to open the matching filter.
+Overview puts the CPU and RAM rankings side by side, with confirmed issues and CVEs beside them. Hover over a segment to find its project in both charts and rankings. Select the segment or the project name to open its processes. The Monitoring section below shows worker tasks, TCP listeners, and recent events.
 
 Screenshots on this page use the [read-only demo workspace](./getting-started.md#try-the-demo).
 
@@ -17,9 +17,9 @@ Screenshots on this page use the [read-only demo workspace](./getting-started.md
 
 Open **AI** to see CPU, resident memory (RSS), and process counts for recognized local apps and command-line tools. ChatGPT / Codex separates browser, MCP, REPL, and core processes. Other tools show the groups that are running. DeepSeek Harness is recognized by its app helpers and the `dsh` CLI.
 
-**Token usage** sits above the process charts. It reads the local codeburn installation and switches between the last 7, 30, 90, and 365 days. Today’s tokens are shown separately. Each period includes the input/output/cache breakdown, the API-equivalent cost by tool, and the top three models with their share of all tokens. A daily calendar shows the last year and marks missing data with a dashed outline. The panel reads today from a live report and refreshes the local daily cache when it falls behind. The API equivalent is calculated from API rate cards, not from an actual invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; the panel warns when the installed version is older. Models without a codeburn price are counted but cost may be underestimated.
+**Token usage** sits below the process charts. It reads the local codeburn installation and switches between the last 7, 30, 90, and 365 days. Today’s tokens are shown separately. The selected range shows the change from the preceding range of the same length. Each period includes the input/output/cache breakdown, the API-equivalent cost by tool, and the top three models with their share of all tokens. A daily calendar shows the last year and marks missing data with a dashed outline. Hover over or select a day to see its token count in compact form. On a narrow screen, the calendar opens at the latest weeks. The panel reads today from a live report and refreshes the local daily cache when it falls behind. The API equivalent is calculated from API rate cards, not from an actual invoice. codeburn 0.9.28 or newer is required for DeepSeek Harness v4 sessions; the panel warns when the installed version is older. Models without a codeburn price are counted but cost may be underestimated.
 
-The top charts break down total AI usage by tool. The percentages next to CPU and RSS compare those totals with the Mac's CPU capacity and installed RAM. The smaller bars in each tool's table show which process groups contribute most to that tool's CPU and memory.
+The top charts break down total AI usage by tool. Select a segment to open that tool’s process groups. The percentages next to CPU and RSS compare those totals with the Mac's CPU capacity and installed RAM. The smaller bars in each tool's table show which process groups contribute most to that tool's CPU and memory.
 
 ![AI token usage and resource tables showing ChatGPT / Codex, DeepSeek Harness, Claude, and Ollama with example values](../public/showcase/ai.jpg)
 
@@ -72,6 +72,8 @@ Choose a project or all projects and 1/6/24 hours or 7/30 days. The project-acti
 ![Six hours of Email Outreach resource history with an inspected CPU sample and a recent service event](../public/showcase/history.jpg)
 
 ## Settings
+
+Use the panel settings to choose a monitoring interval and set the CPU and RAM scales for the menu bar indicator. In the project catalog, **Configure** opens the editor and **Project actions** opens the archive and deletion controls.
 
 Configure projects, components, expected state, probes, logs, and activity sources. Paths stay inside the project; `.env*` is rejected.
 

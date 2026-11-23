@@ -8,6 +8,7 @@
 | Каталог проектов | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
 | История и журналы | `GET /api/history`, `GET /api/logs` |
 | Интервал мониторинга | `GET/PUT /api/monitoring` |
+| Шкалы значка macOS | Поле `menuScale` в снимке, `PUT /api/menu-scale` |
 | Управление службой | `POST /api/control` |
 | Токены и стоимость | `GET /api/ai-usage` |
 | Версии и CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
@@ -61,9 +62,9 @@
 
 `GET /api/ai-usage?period=week|month|quarter|year` (по умолчанию `month`) возвращает сохранённый отчёт codeburn за выбранный период: последние 7, 30, 90 или 365 дней. Ответ не блокируется на время сканирования. Первое чтение запускает фоновое обновление выбранного периода и токенов за сегодня и сразу отдаёт `status: "loading"`; повторные чтения возвращают текущий кэш. Другие периоды загружаются только при переключении. Сервер сам не ждёт внешнюю команду, поэтому клиент опрашивает маршрут: пока `refreshing=true` или `status="loading"` — раз в 2 секунды, после готовности — раз в минуту, после ошибки — раз в 30 секунд. Успешный период живёт в памяти 5 минут; после ошибки или отсутствия codeburn повторная попытка не чаще раза в минуту.
 
-Тип `AiUsageReport` — в `src/types.ts`. Поля: `status` (`loading|ready|unavailable|error`), `refreshing`, `version`, `refreshedAt`, `outdated`, `errorCode` (`unavailable|failed|timeout|null`), `period` (запрошенный период), `usage` (данные периода или `null`, пока он грузится) и `today`. Каждый период содержит `tokens: {input,output,cacheRead,cacheWrite,total}`, `costUSD`, `savingsUSD`, `calls`, `tools[] {id,name,tokens,costUSD,savingsUSD,calls}` и `models[] {id,name,tokens,costUSD,calls}` — три модели с наибольшим расходом токенов. Поле `refreshedAt` указывает время расчёта выбранного периода. Диапазон включает сегодня и учитывает бесплатные модели. Поле `daily[] {date,tokens,costUSD,calls}` содержит известные даты за последние 365 дней. Панель обновляет отставший локальный кэш codeburn, а сегодняшний расход читает из живого отчёта. Пропущенная дата означает отсутствие данных. `costUSD` — API-эквивалент по тарифам codeburn, а не фактический счёт; при подписке или локальной модели он может быть нулевым.
+Тип `AiUsageReport` — в `src/types.ts`. Поля: `status` (`loading|ready|unavailable|error`), `refreshing`, `version`, `refreshedAt`, `outdated`, `errorCode` (`unavailable|failed|timeout|null`), `period` (запрошенный период), `usage` (данные периода или `null`, пока он грузится) и `today`. Каждый период содержит `tokens: {input,output,cacheRead,cacheWrite,total}`, `costUSD`, `savingsUSD`, `calls`, `tools[] {id,name,tokens,costUSD,savingsUSD,calls}` и `models[] {id,name,tokens,costUSD,calls}` — три модели с наибольшим расходом токенов. Поле `previousTokens` содержит число токенов за предыдущий диапазон той же длины. Пока сравнение недоступно, оно равно `null`. Поле `refreshedAt` указывает время расчёта выбранного периода. Диапазон включает сегодня и учитывает бесплатные модели. Поле `daily[] {date,tokens,costUSD,calls}` содержит известные даты за последние 365 дней. Панель обновляет отставший локальный кэш codeburn, а сегодняшний расход читает из живого отчёта. Пропущенная дата означает отсутствие данных. `costUSD` — API-эквивалент по тарифам codeburn, а не фактический счёт; при подписке или локальной модели он может быть нулевым.
 
-Сервер вызывает установленный CLI `codeburn models --from YYYY-MM-DD --to YYYY-MM-DD --format json` для выбранного периода и `codeburn models --period today --format json` для сегодняшних токенов. Окружение минимальное: `HOME`, `PATH`, `DSH_HOME`, кэш codeburn и флаги `CODEBURN_PRICING_SNAPSHOT_ONLY=1`, `CODEBURN_FX_NO_FETCH=1`. Пути, команды, содержимое сессий и stderr наружу не возвращаются. `outdated=true`, если версия codeburn ниже 0.9.28 (она не читает v4-сессии DeepSeek Harness). Маршрут только читает локальные данные codeburn и не меняет процессы; мутации и CSRF для него не нужны.
+Сервер вызывает установленный CLI `codeburn models --from YYYY-MM-DD --to YYYY-MM-DD --format json` для выбранного периода, сегодняшних токенов и предыдущего диапазона. Результат предыдущего диапазона кешируется до смены дня. Окружение минимальное: `HOME`, `PATH`, `DSH_HOME`, кэш codeburn и флаги `CODEBURN_PRICING_SNAPSHOT_ONLY=1`, `CODEBURN_FX_NO_FETCH=1`. Пути, команды, содержимое сессий и stderr наружу не возвращаются. `outdated=true`, если версия codeburn ниже 0.9.28 (она не читает v4-сессии DeepSeek Harness). Маршрут только читает локальные данные codeburn и не меняет процессы; мутации и CSRF для него не нужны.
 
 ## Версии и CVE
 
@@ -161,6 +162,8 @@ Snapshot дополняется: `issues[]`, `historySince`, `resumedAt`; в п�
 
 CPU/RSS читаются на каждом проходе. Обнаружение аргументов процессов, TCP-портов, cwd, stdout/stderr и PID LaunchAgent кэшируется на 10 секунд; обновляется при следующем проходе либо принудительном сборе после изменения проекта/управления. Поэтому при интервале `30000` обнаружение тоже идёт раз в 30 секунд. HTTP/heartbeat/worker-проверки сохраняются на каждом проходе. Просмотр журналов использует отдельный двухсекундный опрос; история ресурсов записывается не чаще 30 секунд. Подтверждение новой проблемы требует трёх наблюдений и минимум 10 секунд от первой ошибки. Короткие запросы не удерживают HTTP/1-соединения, необходимые для истории, логов и управления.
 
+`PUT /api/menu-scale` принимает оба поля `{ cpuPercent, memoryGiB }` и возвращает сохранённые значения. Оба значения должны быть конечными числами больше нуля. По умолчанию используются `100` и `1`. Настройки сохраняются в SQLite и доступны в поле `menuScale` следующего снимка.
+
 `GET /api/events` сохранён для старых страниц: конечный SSE-ответ `retry: <intervalMs>`, событие `snapshot` с тем же JSON, затем завершение тела. Старый `EventSource` штатно повторяет подключение; новый клиент использует `/api/snapshot`. Бесконечные SSE-подписки не создаются: несколько вкладок иначе могут занять браузерный лимит соединений к одному адресу. Мутации и правила их повторения не меняются.
 
 С версии 0.4.3 снимок содержит `host: { cpuCount, memoryBytes }`: число логических CPU и установленная физическая память Mac. В сдвоенном индикаторе внешний круг полностью заполняется при `cpuPercent=100` (одно ядро), внутренний — при `memoryBytes=1024³` (1 ГБ RSS). Выше базы круг остаётся полным, числа сохраняют фактическое потребление; CPU рядом с кольцом и в истории соответствует исходному `ps` и может превышать 100%.
@@ -192,6 +195,7 @@ type Port = {
 };
 type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
+  menuScale?: { cpuPercent: number; memoryGiB: number };
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
   chatgpt?: { id: 'browser' | 'mcp' | 'repl' | 'codex'; processCount: number; cpuPercent: number; memoryBytes: number }[];

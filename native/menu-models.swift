@@ -67,6 +67,7 @@ struct PanelSnapshot: Decodable {
     let projects: [PanelProject]
     let projectOrder: [String]?
     let host: PanelHost?
+    let menuScale: PanelMenuScale?
 
     func isFresh(at now: Date) -> Bool {
         guard error == nil, let stamp = panelDate(scannedAt) else { return false }
@@ -92,11 +93,21 @@ struct PanelSnapshot: Decodable {
     }
 
     var issues: [PanelIssue] { visibleProjects.flatMap { $0.issues ?? [] } }
-    var resources: PanelResourceSummary { PanelResourceSummary(projects: visibleProjects, host: host) }
+    var resources: PanelResourceSummary {
+        PanelResourceSummary(projects: visibleProjects, host: host, menuScale: menuScale ?? .standard)
+    }
+}
+
+struct PanelMenuScale: Decodable {
+    let cpuPercent: Double
+    let memoryGiB: Double
+
+    static let standard = PanelMenuScale(cpuPercent: 100, memoryGiB: 1)
 }
 
 struct PanelResourceSummary {
     let host: PanelHost?
+    let menuScale: PanelMenuScale
     let projectCount: Int
     let knownCount: Int
     let runningCount: Int
@@ -105,8 +116,9 @@ struct PanelResourceSummary {
     let cpuFraction: Double?
     let memoryFraction: Double?
 
-    init(projects: [PanelProject], host: PanelHost?) {
+    init(projects: [PanelProject], host: PanelHost?, menuScale: PanelMenuScale = .standard) {
         self.host = host
+        self.menuScale = menuScale
         let known = projects.filter { $0.status != "unknown" }
         let running = known.filter(\.isRunning)
         projectCount = projects.count
@@ -143,17 +155,17 @@ struct PanelResourceScale {
     let overflowFraction: Double
     let overflowZone: OverflowZone?
 
-    init(value: Double?, capacity: Double?) {
-        fraction = min(1, max(0, (value ?? 0) / 100))
+    init(value: Double?, capacity: Double?, fullScale: Double = 100) {
+        fraction = min(1, max(0, (value ?? 0) / fullScale))
         guard let value, let capacity, capacity > 0 else {
             hue = nil
             overflowFraction = 0
             overflowZone = nil
             return
         }
-        let green = min(100, capacity / 8), yellow = capacity * 3 / 8, red = capacity * 3 / 4
-        if value > 100 {
-            overflowFraction = value >= red ? 1 : (value - 100) / (red - 100)
+        let green = min(fullScale, capacity / 8), yellow = capacity * 3 / 8, red = capacity * 3 / 4
+        if value > fullScale {
+            overflowFraction = value >= red ? 1 : (value - fullScale) / (red - fullScale)
             overflowZone = value >= red ? .red : value >= yellow ? .yellow : .green
         } else {
             overflowFraction = 0

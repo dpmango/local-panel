@@ -11,6 +11,7 @@ import {
   type Notice,
   type ConfirmOptions,
   type NotificationReport,
+  type MenuScale,
   type Route,
   type View,
   type ApiOptions,
@@ -159,7 +160,8 @@ export function createPanel(): Panel {
     const controller = new AbortController();
     snapshotController = controller;
     try {
-      applySnapshot(await api('/api/snapshot', { signal: controller.signal }));
+      const snapshot = await api('/api/snapshot', { signal: controller.signal });
+      if (!controller.signal.aborted) applySnapshot(snapshot);
     } catch (error) {
       if (!controller.signal.aborted) {
         setConnected(false);
@@ -376,6 +378,21 @@ export function createPanel(): Panel {
     }
   }
 
+  async function changeMenuScale(scale: MenuScale) {
+    try {
+      const saved = await api('/api/menu-scale', { method: 'PUT', body: scale });
+      snapshotController?.abort();
+      snapshotController = null;
+      if (data.snapshot) setData('snapshot', 'menuScale', saved);
+      notify(t("Шкалы индикатора сохранены."));
+      return true;
+    } catch (error) {
+      notify(errorMessage(error), true);
+      void refreshSnapshot();
+      return false;
+    }
+  }
+
   createEffect(() => {
     const intervalMs = monitoringInterval();
     if (!visible()) return;
@@ -516,5 +533,6 @@ export function createPanel(): Panel {
     changeNotifications,
     monitoringPending,
     changeMonitoringInterval,
+    changeMenuScale,
   };
 }

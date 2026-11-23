@@ -45,6 +45,7 @@ test.skipIf(process.platform !== 'darwin')('native menu decodes the TS contract 
       { ...project, id: 'archive', archived: true }, { ...project, id: 'idle', status: 'stopped', services: [], issues: [] }] },
     stale: { ...base, scannedAt: '2026-11-13T08:59:44Z' }, future: { ...base, scannedAt: '2026-11-13T09:01:00Z' },
     collectorError: { ...base, error: 'Сбор недоступен' }, starting: { ...base, scannedAt: null }, legacy, staleQueue,
+    customScale: { ...base, menuScale: { cpuPercent: 400, memoryGiB: 2.5 } },
     partial: { ...base, projects: [{ ...project, status: 'partial' }] },
     unknown: { ...base, projects: [{ ...project, status: 'unknown' }] },
     coverage: { ...base, projects: [project, { ...project, id: 'unknown', status: 'unknown', cpuPercent: 999 }] },
