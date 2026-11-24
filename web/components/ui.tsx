@@ -1,8 +1,9 @@
 import { t } from '../i18n.ts';
+import { Popover } from '@kobalte/core/popover';
 import type { JSX } from 'solid-js';
 import type { ResourceValue } from '../lib/format.ts';
 import type { Snapshot } from '../types.ts';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { resourceMetrics } from '../lib/format.ts';
 
 const paths: Record<string, string> = {
@@ -19,6 +20,7 @@ const paths: Record<string, string> = {
   search: 'M14.5 8.8a5.7 5.7 0 1 1-11.4 0 5.7 5.7 0 0 1 11.4 0Zm-1.3 4.4L17 17',
   refresh: 'M16.5 8A6.7 6.7 0 1 0 17 11m-.5-3V3m0 5h-5',
   more: 'M4 10h.1m5.9 0h.1m5.9 0h.1',
+  info: 'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM10 9v4.5m0-7h.01',
 };
 
 export function Icon(props: { name: string }) {
@@ -32,6 +34,42 @@ export function Icon(props: { name: string }) {
         stroke-linejoin="round"
       />
     </svg>
+  );
+}
+
+export function PageHeading(props: { id: string; title: string; context?: JSX.Element; children?: JSX.Element }) {
+  return (
+    <header class="page-heading">
+      <div class="heading-title">
+        <h1 id={props.id}>{props.title}</h1>
+        {props.context}
+      </div>
+      {props.children}
+    </header>
+  );
+}
+
+export function InfoTip(props: { topic: string; children: JSX.Element }) {
+  const [open, setOpen] = createSignal(false);
+  const label = () => `${t('Подробнее')} · ${props.topic}`;
+  createEffect(() => {
+    if (!open()) return;
+    const close = () => setOpen(false);
+    window.addEventListener('hashchange', close);
+    onCleanup(() => window.removeEventListener('hashchange', close));
+  });
+  return (
+    <Popover open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={8} overflowPadding={12}>
+      <Popover.Trigger class="info-trigger" aria-label={label()}>
+        <Icon name="info" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content class="info-popover">
+          <Popover.Title class="sr-only">{props.topic}</Popover.Title>
+          <Popover.Description as="div">{props.children}</Popover.Description>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
   );
 }
 

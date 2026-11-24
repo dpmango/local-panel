@@ -57,6 +57,13 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
 
 function Panel() {
   const panel = createPanel();
+  let viewNav!: HTMLElement;
+  const currentView = createMemo(() => panel.route().view);
+  createEffect(() => {
+    const active = viewNav.querySelector(`[data-view="${currentView()}"]`);
+    if (viewNav.scrollWidth > viewNav.clientWidth)
+      active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   const selectedLanguage = () => supportedLocales.find((language) => language.value === locale())!;
   createEffect(() => { document.documentElement.lang = locale(); });
   const security = panel.security;
@@ -126,14 +133,14 @@ function Panel() {
           <img src="/favicon.svg" alt="" width="25" height="25" onLoad={(event) => setBrandIcon(event.currentTarget)} />
           <span>Local Panel</span>
         </a>
-        <nav class="view-nav" aria-label={t("Разделы панели")}>
+        <nav ref={viewNav} class="view-nav" aria-label={t("Разделы панели")}>
           <For
             each={
               [
                 ['dashboard', 'Обзор'],
                 ['projects', 'Проекты'],
-                ['ports', 'Порты'],
                 ['ai', 'AI'],
+                ['ports', 'Порты'],
                 ['history', 'История'],
                 ['software', 'Версии и CVE'],
               ] as const
@@ -242,7 +249,7 @@ function Panel() {
         <section
           id="software-view"
           class="page-view software-view"
-          aria-label={t("Версии, обновления и уязвимости")}
+          aria-labelledby="software-heading"
           hidden={panel.route().view !== 'software'}
         >
           <Software panel={panel} />
@@ -250,7 +257,7 @@ function Panel() {
         <section
           id="settings-view"
           class="page-view"
-          aria-label={t("Настройки")}
+          aria-labelledby="settings-heading"
           hidden={panel.route().view !== 'settings'}
         >
           <Settings panel={panel} />
