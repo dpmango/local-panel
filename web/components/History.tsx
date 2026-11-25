@@ -4,6 +4,7 @@ import { formatMoment } from '../lib/format.ts';
 import { createHistoryData, resourcePeriods } from '../lib/charts.ts';
 import { ResourceCharts } from './ResourceCharts.tsx';
 import { SelectControl } from './SelectControl.tsx';
+import { Icon, InfoTip, PageHeading } from './ui.tsx';
 import type { PanelProps, Period } from '../types.ts';
 
 export function History(props: PanelProps) {
@@ -23,67 +24,53 @@ export function History(props: PanelProps) {
     <section
       id="history-view"
       class="page-view"
-      aria-label={t("История наблюдения")}
+      aria-labelledby="history-heading"
       hidden={props.panel.route().view !== 'history'}
     >
-      <header class="page-heading">
-        <div>
-          <h1>{t("История")}</h1>
-          <p class="page-description">{t("Ресурсы и события за время работы панели.")}</p>
-        </div>
-        <div class="history-selectors">
-          <SelectControl
-            label={t("Проект для истории")}
-            value={projectId()}
-            onChange={(value) =>
-              props.panel.setRoute({
-                projectId: value,
-                serviceId: '',
-                sourceId: '',
-              })
-            }
-            options={[
-              { value: '', label: t("Все проекты: события") },
-              ...projects().map((project) => ({
-                value: project.id,
-                label: project.name + (project.archived ? t(" (в архиве)") : '') + (project.hidden ? t(" (скрыт)") : ''),
-              })),
-            ]}
-          />
-          <SelectControl
-            label={t("Период истории")}
-            value={String(hours())}
-            onChange={(value) => props.panel.setRoute({ hours: Number(value) as Period })}
-            options={resourcePeriods.map((period) => ({
-              value: String(period[0]),
-              label: period[0] === 1 ? t("За час") : t("За {0}", {"0": t(period[1])}),
-            }))}
-          />
-          <SelectControl
-            label={t("Тип событий")}
-            value={projectActions() ? 'actions' : 'all'}
-            onChange={(value) => props.panel.setRoute({ historyActions: value === 'actions' })}
-            options={[
-              { value: 'all', label: t("Все события") },
-              { value: 'actions', label: t("Действия с проектами") },
-            ]}
-          />
-          <button
-            type="button"
-            class="button button-link"
-            disabled={history.loading()}
-            onClick={history.refresh}
-          >
-            {t("Обновить")}</button>
-        </div>
-      </header>
-      <p class="history-since">
-        {history.data()?.since
-          ? t("Наблюдение с {0}. {1}Линия — среднее за {2}, полоса — сохранённые пики. Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка. История нагрузки — 30 дней. Время московское.", {"0": formatMoment(series()?.peaks?.since || history.data()?.since), "1": series()?.peaks ? t("Рекорды сохраняются за всё время. ") : '', "2": hours() > 24 ? t("час") : t("минуту")})
-          : history.loading()
-            ? t("Загружаем историю наблюдения…")
-            : t("История появится после начала наблюдения.")}
-      </p>
+      <PageHeading id="history-heading" title={t("История")}>
+        <button type="button" class="button button-outline" disabled={history.loading()} onClick={history.refresh}>
+          <Icon name="refresh" />
+          {t("Обновить")}
+        </button>
+      </PageHeading>
+      <div class="filter-bar history-selectors">
+        <SelectControl
+          label={t("Проект для истории")}
+          value={projectId()}
+          onChange={(value) =>
+            props.panel.setRoute({
+              projectId: value,
+              serviceId: '',
+              sourceId: '',
+            })
+          }
+          options={[
+            { value: '', label: t("Все проекты: события") },
+            ...projects().map((project) => ({
+              value: project.id,
+              label: project.name + (project.archived ? t(" (в архиве)") : '') + (project.hidden ? t(" (скрыт)") : ''),
+            })),
+          ]}
+        />
+        <SelectControl
+          label={t("Период истории")}
+          value={String(hours())}
+          onChange={(value) => props.panel.setRoute({ hours: Number(value) as Period })}
+          options={resourcePeriods.map((period) => ({
+            value: String(period[0]),
+            label: period[0] === 1 ? t("За час") : t("За {0}", {"0": t(period[1])}),
+          }))}
+        />
+        <SelectControl
+          label={t("Тип событий")}
+          value={projectActions() ? 'actions' : 'all'}
+          onChange={(value) => props.panel.setRoute({ historyActions: value === 'actions' })}
+          options={[
+            { value: 'all', label: t("Все события") },
+            { value: 'actions', label: t("Действия с проектами") },
+          ]}
+        />
+      </div>
       <div class="notice notice-error" role="status" hidden={!history.error()}>
         {t(history.error())}
       </div>
@@ -91,18 +78,30 @@ export function History(props: PanelProps) {
         when={projectId()}
         fallback={<p class="history-chart-hint">{t("Выберите проект, чтобы посмотреть ресурсы.")}</p>}
       >
-        <ResourceCharts
-          class="history-charts resource-charts"
-          data={history.data}
-          projectId={projectId}
-        />
+        <div class="history-resource-section">
+          <div class="section-heading">
+            <div class="heading-title">
+              <h2>{t("Потребление")}</h2>
+              <Show when={history.data()?.since}>
+                <InfoTip topic={t("Потребление")}>
+                  <p>{t("Наблюдение с {0}. {1}Линия — среднее за {2}, полоса — сохранённые пики. Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка. История нагрузки — 30 дней. Время московское.", {"0": formatMoment(series()?.peaks?.since || history.data()?.since), "1": series()?.peaks ? t("Рекорды сохраняются за всё время. ") : '', "2": hours() > 24 ? t("час") : t("минуту")})}</p>
+                </InfoTip>
+              </Show>
+            </div>
+          </div>
+          <ResourceCharts class="history-charts resource-charts" data={history.data} projectId={projectId} />
+        </div>
       </Show>
       <div class="section-heading">
-        <h2>{projectActions() ? t("Действия с проектами") : t("События")}</h2>
+        <div class="heading-title">
+          <h2>{projectActions() ? t("Действия с проектами") : t("События")}</h2>
+          <InfoTip topic={t("События")}>
+            <p>{t("Действия с проектами сохраняются без ограничения срока, остальные события — сутки. В списке до 200 последних записей за выбранный период.")}</p>
+          </InfoTip>
+        </div>
         <span class="section-context">
           {events().length}{events().length === 200 ? t(" последних") : ''} {t(" за выбранный период")}</span>
       </div>
-      <p class="history-since">{t("Действия с проектами сохраняются без ограничения срока, остальные события — сутки. В списке до 200 последних записей за выбранный период.")}</p>
       <div class="event-list">
         <For
           each={events()}

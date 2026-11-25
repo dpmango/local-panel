@@ -12,7 +12,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { formatMoment } from '../lib/format.ts';
-import { Icon } from './ui.tsx';
+import { Icon, InfoTip } from './ui.tsx';
 import { SelectControl } from './SelectControl.tsx';
 import type { LogEntry, LogReport, PanelProps, Route, SourceLog } from '../types.ts';
 import { errorMessage } from '../types.ts';
@@ -305,23 +305,29 @@ export function Logs(props: PanelProps) {
       hidden={!panel.project()}
     >
       <div class="section-heading log-heading">
-        <div class="log-heading-label">
+        <div class="heading-title">
           <h2 id="logs-heading">{t("Логи")}</h2>
-          <span class="section-context">{t("Последние записи · период графиков не ограничивает журнал")}</span>
-          <span id="log-service-name" class="section-context">
-            {panel.route().sourceId
-              ? sourceService(panel.route().sourceId)?.name || ''
-              : t("Все компоненты")}
-          </span>
+          <InfoTip topic={t("Логи")}>{t("Последние записи · период графиков не ограничивает журнал")}</InfoTip>
         </div>
         <div class="log-live-state" id="log-live-state" classList={{ paused: paused() }}>
           <span class="live-dot" aria-hidden="true" />
           <span id="log-refresh-state">{paused() ? t("На паузе") : t("Обновление каждые 2 с")}</span>
         </div>
       </div>
-      <div class="log-controls">
-        <label class="source-field">
-          <span class="field-label">{t("Источник")}</span>
+      <div class="filter-bar log-controls">
+        <label class="search-field log-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            id="log-search"
+            placeholder={t("Найти в строках")}
+            aria-label={t("Поиск в логах")}
+            autocomplete="off"
+            value={query()}
+            onInput={(event) => changeFilter(() => setQuery(event.currentTarget.value))}
+          />
+        </label>
+        <div id="log-service-name" class="source-field">
           <SelectControl
             id="log-source"
             label={t("Источник логов")}
@@ -338,35 +344,21 @@ export function Logs(props: PanelProps) {
               })),
             ]}
           />
-        </label>
-        <label class="search-field log-search">
-          <Icon name="search" />
-          <input
-            type="search"
-            id="log-search"
-            placeholder={t("Найти в строках")}
-            aria-label={t("Поиск в логах")}
-            autocomplete="off"
-            value={query()}
-            onInput={(event) => changeFilter(() => setQuery(event.currentTarget.value))}
-          />
-        </label>
-        <label class="level-field">
-          <span class="sr-only">{t("Уровень строк")}</span>
-          <SelectControl
-            id="log-level"
-            label={t("Уровень строк")}
-            value={panel.route().logLevel}
-            onChange={(value) =>
-              changeFilter(() => panel.setRoute({ logLevel: value as Route['logLevel'] }))
-            }
-            options={[
-              { value: 'all', label: t("Все уровни") },
-              { value: 'error', label: t("Ошибки") },
-              { value: 'warning', label: t("Предупреждения") },
-            ]}
-          />
-        </label>
+        </div>
+        <SelectControl
+          id="log-level"
+          class="level-field"
+          label={t("Уровень строк")}
+          value={panel.route().logLevel}
+          onChange={(value) =>
+            changeFilter(() => panel.setRoute({ logLevel: value as Route['logLevel'] }))
+          }
+          options={[
+            { value: 'all', label: t("Все уровни") },
+            { value: 'error', label: t("Ошибки") },
+            { value: 'warning', label: t("Предупреждения") },
+          ]}
+        />
       </div>
       <div class="log-toolbar">
         <div class="log-actions">
@@ -410,7 +402,9 @@ export function Logs(props: PanelProps) {
             disabled={!filtered().length}
             onClick={copy}
           >
-            {t("Копировать")}</button>
+            <Icon name="copy" />
+            {t("Копировать")}
+          </button>
           <button
             id="log-export"
             class="button button-quiet"
@@ -418,7 +412,9 @@ export function Logs(props: PanelProps) {
             disabled={!filtered().length}
             onClick={download}
           >
-            {t("Скачать .txt")}</button>
+            <Icon name="download" />
+            {t("Скачать .txt")}
+          </button>
           <label class="check-label">
             <input
               id="log-autoscroll"

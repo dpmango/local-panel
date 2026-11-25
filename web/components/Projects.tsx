@@ -2,7 +2,7 @@ import { t, tService, locale, localeTag } from "../i18n.ts";
 import { For, Show, createMemo, createSignal, createEffect, on, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { filterProjects, formatMoment, localUrl } from '../lib/format.ts';
-import { Icon, ResourceIndicator, Status } from './ui.tsx';
+import { Icon, InfoTip, PageHeading, ResourceIndicator, Status } from './ui.tsx';
 import { ProjectResources, WorkerResources } from './ResourceCharts.tsx';
 import { backgroundService } from '../../src/resources.ts';
 import { WorkerTasks } from './WorkerTasks.tsx';
@@ -280,18 +280,19 @@ function ProjectSidebar(props: PanelProps) {
   onCleanup(finishDrag);
 
   const heading = (
-    <header class="page-heading">
-      <div class="project-list-title">
-        <h1>{t("Проекты")}</h1>
+    <PageHeading id="projects-heading" title={t("Проекты")} context={
         <span class="sidebar-count" id="sidebar-count">
           <span class="sr-only">{t("Проекты")} </span>
           {items().length}
         </span>
-      </div>
+    } />
+  );
+  const sidebar = (
+    <aside class="project-sidebar" aria-label={t("Выбор проекта")}>
       <div class="project-list-controls">
         <div
           id="project-filter"
-          class="project-filter"
+          class="project-filter segmented-control"
           role="radiogroup"
           aria-label={t("Какие проекты показывать")}
         >
@@ -322,7 +323,7 @@ function ProjectSidebar(props: PanelProps) {
               <path d="M3 3h5v5H3zm9 0h5v5h-5zM3 12h5v5H3zm9 0h5v5h-5z" />
             </svg>
           </label>
-          <label class="project-filter-option project-filter-archive" title={t("Архив")}>
+          <label class="project-filter-option" title={t("Архив")}>
             <input
               type="radio"
               name="project-filter"
@@ -350,10 +351,6 @@ function ProjectSidebar(props: PanelProps) {
           <Icon name="search" />
         </button>
       </div>
-    </header>
-  );
-  const sidebar = (
-    <aside class="project-sidebar" aria-label={t("Выбор проекта")}>
       <label id="project-search-field" class="search-field" hidden={!searchOpen()}>
         <Icon name="search" />
         <input
@@ -628,7 +625,7 @@ function ServiceRow(props: ServiceRowProps) {
           <For each={controlActions}>
             {([action, label]) => (
               <button
-                class={`button button-quiet${action === 'stop' ? ' control-stop' : ''}`}
+                class={`button button-outline${action === 'stop' ? ' control-stop' : ''}`}
                 type="button"
                 data-control-action={action}
                 data-service-id={component().id}
@@ -748,7 +745,7 @@ export function Projects(props: PanelProps) {
     <section
       id="projects-view"
       class="page-view projects-layout"
-      aria-label={t("Локальные проекты")}
+      aria-labelledby="projects-heading"
       hidden={panel.route().view !== 'projects'}
     >
       <ProjectSidebar panel={panel} />
@@ -791,8 +788,9 @@ export function Projects(props: PanelProps) {
                         rel="noopener noreferrer"
                         data-focus-key="open-project"
                         aria-label={t("Открыть {0}", {"0": selected().name})}
+                        title={t("Открыть проект")}
                       >
-                        {t("Открыть проект")}<Icon name="external" />
+                        <span class="project-open-label">{t("Открыть проект")}</span><Icon name="external" />
                       </a>
                     </Show>
                   </div>
@@ -852,7 +850,14 @@ export function Projects(props: PanelProps) {
                 aria-label={t("Компоненты проекта")}
               >
                 <div class="section-heading">
-                  <h2>{t("Компоненты")}</h2>
+                  <div class="heading-title">
+                    <h2>{t("Компоненты")}</h2>
+                    <Show when={backgroundServices().length}>
+                      <InfoTip topic={t("Автоматически обнаруженные процессы")}>
+                        <p>{t("Найдены автоматически: вспомогательные команды, проверки и другие процессы проекта. Записи сохраняются после завершения; активные показаны первыми.")}</p>
+                      </InfoTip>
+                    </Show>
+                  </div>
                   <span id="services-count" class="section-context">
                     {backgroundServices().length
                       ? t("{0} основных · {1} обнаруженных", {"0": mainServices().length, "1": backgroundServices().length})
@@ -896,8 +901,6 @@ export function Projects(props: PanelProps) {
                           {backgroundServices().filter((service) => service.pids.length).length}
                         </span>
                       </summary>
-                      <p class="background-description">
-                        {t("Найдены автоматически: вспомогательные команды, проверки и другие процессы проекта. Записи сохраняются после завершения; активные показаны первыми.")}</p>
                       <div class="service-list background-service-list">
                         <For each={backgroundServices()}>
                           {(service) => (

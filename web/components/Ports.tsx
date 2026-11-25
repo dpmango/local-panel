@@ -1,7 +1,7 @@
 import { t, localeTag } from "../i18n.ts";
 import type { PanelProps, Route } from '../types.ts';
 import { createMemo, For, Show } from 'solid-js';
-import { Icon } from './ui.tsx';
+import { Icon, PageHeading } from './ui.tsx';
 import { SelectControl } from './SelectControl.tsx';
 
 export function Ports(props: PanelProps) {
@@ -33,16 +33,8 @@ export function Ports(props: PanelProps) {
       aria-labelledby="ports-heading"
       hidden={panel.route().view !== 'ports'}
     >
-      <header class="page-heading">
-        <div>
-          <h1 id="ports-heading">{t("Занятые порты")}</h1>
-          <p class="page-description">{t("Слушающие TCP-порты и процессы, которым они принадлежат.")}</p>
-        </div>
-        <span id="port-result-count" class="section-context">
-          {rows().length} {t(" из ")}{ports().length}
-        </span>
-      </header>
-      <div class="ports-controls">
+      <PageHeading id="ports-heading" title={t("Занятые порты")} />
+      <div class="filter-bar ports-controls">
         <label class="search-field">
           <Icon name="search" />
           <input
@@ -57,43 +49,43 @@ export function Ports(props: PanelProps) {
             }
           />
         </label>
-        <label>
-          <span class="sr-only">{t("Категория портов")}</span>
-          <SelectControl
-            id="port-category"
-            label={t("Категория портов")}
-            value={panel.route().portCategory}
-            onChange={(value) => panel.setRoute({ portCategory: value as Route['portCategory'] })}
-            options={[
-              { value: 'all', label: t("Все процессы") },
-              { value: 'project', label: t("Проекты") },
-              { value: 'infrastructure', label: t("Инфраструктура") },
-              { value: 'system', label: t("Система и приложения") },
-            ]}
-          />
-        </label>
+        <SelectControl
+          id="port-category"
+          label={t("Категория портов")}
+          value={panel.route().portCategory}
+          onChange={(value) => panel.setRoute({ portCategory: value as Route['portCategory'] })}
+          options={[
+            { value: 'all', label: t("Все процессы") },
+            { value: 'project', label: t("Проекты") },
+            { value: 'infrastructure', label: t("Инфраструктура") },
+            { value: 'system', label: t("Система и приложения") },
+          ]}
+        />
+        <span id="port-result-count" class="filter-count">
+          {rows().length}{t(" из ")}{ports().length}
+        </span>
       </div>
       <div class="port-table-wrap">
-        <table class="port-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("Порт")}</th>
-              <th scope="col">{t("Процесс")}</th>
-              <th scope="col">{t("Проект")}</th>
-              <th scope="col">{t("Адреса")}</th>
-              <th scope="col">PID</th>
+        <table class="port-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">{t("Порт")}</th>
+              <th scope="col" role="columnheader">{t("Процесс")}</th>
+              <th scope="col" role="columnheader">{t("Проект")}</th>
+              <th scope="col" role="columnheader">{t("Адреса")}</th>
+              <th scope="col" role="columnheader">PID</th>
             </tr>
           </thead>
-          <tbody id="port-table-body">
+          <tbody id="port-table-body" role="rowgroup">
             <For each={rows()}>
               {(port) => {
                 const owner = () =>
                   panel.snapshot()?.projects.find((project) => project.id === port.projectId);
                 return (
-                  <tr>
-                    <td class="port-number">:{port.port}</td>
-                    <td class="port-process">{port.process}</td>
-                    <td>
+                  <tr role="row">
+                    <td class="port-number" role="cell" data-label={t("Порт")}>:{port.port}</td>
+                    <td class="port-process" role="cell" data-label={t("Процесс")}>{port.process}</td>
+                    <td role="cell" data-label={t("Проект")}>
                       <Show
                         when={owner() && !owner()?.hidden}
                         fallback={
@@ -119,13 +111,13 @@ export function Ports(props: PanelProps) {
                         </Show>
                       </Show>
                     </td>
-                    <td class="port-address">
+                    <td class="port-address" role="cell" data-label={t("Адреса")}>
                       <div>{port.addresses.join(', ')}</div>
                       <div class="port-scope" classList={{ network: port.scope === 'network' }}>
                         {port.scope === 'network' ? t("Сетевой адрес") : t("Этот Mac")}
                       </div>
                     </td>
-                    <td class="port-pids">{port.pids.join(', ')}</td>
+                    <td class="port-pids" role="cell" data-label="PID">{port.pids.join(', ')}</td>
                   </tr>
                 );
               }}
