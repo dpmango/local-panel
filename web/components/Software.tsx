@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { SelectControl } from './SelectControl.tsx';
+import { Icon, InfoTip, PageHeading } from './ui.tsx';
 import type { Accessor, JSX } from 'solid-js';
 import { errorMessage } from '../types.ts';
 import type {
@@ -689,25 +690,21 @@ export function Software(props: PanelProps) {
   }
   return (
     <>
-      <header class="page-heading">
-        <div>
-          <h1>{t("Версии и CVE")}</h1>
-          <p class="page-description">
-            {t("Среды работающих проектов, доступные обновления и совпадения с базами уязвимостей.")}</p>
-        </div>
+      <PageHeading id="software-heading" title={t("Версии и CVE")}>
         <button
           type="button"
-          class="button button-primary"
+          class="button button-outline"
           disabled={!panel.software() || panel.software()?.checking || pending()}
           onClick={() => mutate('/api/software/refresh', 'POST', {})}
         >
+          <Icon name="refresh" />
           {panel.software()?.checking
             ? t("Проверяем…")
             : panel.software()?.networkEnabled
               ? t("Проверить сейчас")
               : t("Обновить каталог")}
         </button>
-      </header>
+      </PageHeading>
       <Show when={t(error() || panel.softwareError() || panel.software()?.error)}>
         <p class="notice notice-error" role="status">
           {t(error() || panel.softwareError() || panel.software()?.error)}
@@ -753,15 +750,6 @@ export function Software(props: PanelProps) {
         </div>
         <div class="software-meta">
           <span>
-            {panel.route().scope === 'local'
-              ? t("Софт на Mac")
-              : panel.route().scope === 'all'
-                ? t("Весь каталог")
-                : project()?.name || t("Проект")}
-            {panel.route().query ? t(" · поиск «{0}»", {"0": panel.route().query}) : ''} {t(" · версий:")}{' '}
-            {selection().counts.total}
-          </span>
-          <span>
             {t("Проверено по CVE: ")}{selection().counts.checked} {t(" из ")}{selection().counts.total}
           </span>
           <span>
@@ -793,16 +781,20 @@ export function Software(props: PanelProps) {
               {t("Локальный каталог: ")}{formatMoment(panel.software()?.scannedAt)}{t(". Проверки старше 48 часов помечаются как устаревшие. Совпадение CVE требует оценки условий эксплуатации; отсутствие совпадений не доказывает безопасность.")}</p>
           </div>
         </details>
-        <div class="software-controls">
-          <input
-            type="search"
-            placeholder={t("Пакет, версия, проект или CVE")}
-            aria-label={t("Найти пакет")}
-            value={panel.route().query}
-            onInput={(event) =>
-              panel.setRoute({ query: event.currentTarget.value }, { replace: true })
-            }
-          />
+        <div class="filter-bar software-controls">
+          <label class="search-field">
+            <Icon name="search" />
+            <input
+              type="search"
+              placeholder={t("Пакет, версия, проект или CVE")}
+              aria-label={t("Найти пакет")}
+              autocomplete="off"
+              value={panel.route().query}
+              onInput={(event) =>
+                panel.setRoute({ query: event.currentTarget.value }, { replace: true })
+              }
+            />
+          </label>
           <SelectControl
             label={t("Источник пакетов")}
             value={panel.route().scope}
@@ -821,11 +813,16 @@ export function Software(props: PanelProps) {
           />
         </div>
         <div class="software-catalog-heading">
-          <h2>
-            {panel.route().scope === 'local'
-              ? t("Используются сейчас")
-              : t("Используемые среды и зависимости")}
-          </h2>
+          <div class="heading-title">
+            <h2>
+              {panel.route().scope === 'local'
+                ? t("Используются сейчас")
+                : t("Используемые среды и зависимости")}
+            </h2>
+            <InfoTip topic={t("Версии и CVE")}>
+              <p>{t("Версии из lock-файлов не подтверждают установку зависимостей. Нажмите на пакет, чтобы увидеть источники, даты и описание CVE.")}</p>
+            </InfoTip>
+          </div>
           <span class="software-cell-note">{t("Версий: ")}{selection().primary.length}</span>
           <Show when={panel.route().query || panel.route().filter !== 'all'}>
             <button
@@ -897,8 +894,6 @@ export function Software(props: PanelProps) {
             <For each={project()?.notes}>{(note) => <p>{t(note)}</p>}</For>
           </details>
         </Show>
-        <p class="software-footer-note">
-          {t("Версии из lock-файлов не подтверждают установку зависимостей. Нажмите на пакет, чтобы увидеть источники, даты и описание CVE.")}</p>
       </Show>
       <Show when={selected()}>
         {(item) => (
@@ -1015,7 +1010,17 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
   return (
     <>
       <div class="software-catalog-heading">
-        <h2>{t("Среда и версии")}</h2>
+        <div class="heading-title">
+          <h2>{t("Среда и версии")}</h2>
+          <Show when={project()}>
+            <InfoTip topic={t("Как сравниваются версии")}>
+              <p>{t("Запуск определяется по исполняемому файлу и свежему снимку процессов. CI и деплой показывают конфигурацию на диске; удалённый сервер не опрашивается. Подсветка означает расхождение с распознанным условием, а не доказанную ошибку приложения. Переменные и неизвестные выражения автоматически не сравниваются.")}</p>
+              <For each={project()?.notes}>{(note) => <p>{t(note)}</p>}</For>
+              <p>{t("Каталог: ")}{formatMoment(panel.software()?.scannedAt)}{t(". Проверка CVE:")}{' '}
+                {formatMoment(panel.software()?.checkedAt)}{t(". Версии lock-файла не подтверждают установку.")}</p>
+            </InfoTip>
+          </Show>
+        </div>
         <Show when={conflicts()}>
           <Badge tone="warning">{t("Расхождения: ")}{conflicts()}</Badge>
         </Show>
@@ -1142,15 +1147,6 @@ export function ProjectSoftware(props: PanelProps & { projectId: Accessor<string
             </span>
           </Show>
         </div>
-        <details class="software-project-explanation">
-          <summary>{t("Как сравниваются версии")}</summary>
-          <p>
-            {t("Запуск определяется по исполняемому файлу и свежему снимку процессов. CI и деплой показывают конфигурацию на диске; удалённый сервер не опрашивается. Подсветка означает расхождение с распознанным условием, а не доказанную ошибку приложения. Переменные и неизвестные выражения автоматически не сравниваются.")}</p>
-          <For each={project()?.notes}>{(note) => <p>{t(note)}</p>}</For>
-          <p>
-            {t("Каталог: ")}{formatMoment(panel.software()?.scannedAt)}{t(". Проверка CVE:")}{' '}
-            {formatMoment(panel.software()?.checkedAt)}{t(". Версии lock-файла не подтверждают установку.")}</p>
-        </details>
       </Show>
       <Show when={selected()}>
         {(item) => (

@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { localeTag, t } from '../i18n.ts';
 import { formatBytes, formatCpu, formatTime, formatTokens, formatUsd, isFreshSnapshot } from '../lib/format.ts';
 import { AiToolIcon, aiToolColor } from './AiToolIcon.tsx';
-import { createResourceHighlight, ResourceSegment } from './ui.tsx';
+import { createResourceHighlight, InfoTip, PageHeading, ResourceSegment } from './ui.tsx';
 import {
   AI_TOOLS,
   AI_USAGE_PERIOD_DAYS,
@@ -187,7 +187,7 @@ function UsageCard(props: { title: string; period: AiUsagePeriod | null; loading
 
 function UsagePeriods(props: { value: AiUsagePeriodKey; onChange(value: AiUsagePeriodKey): void }) {
   return (
-    <div class="resource-ranges" role="group" aria-label={t('Период расхода токенов')}>
+    <div class="resource-ranges segmented-control" role="group" aria-label={t('Период расхода токенов')}>
       <For each={AI_USAGE_PERIODS}>
         {(period) => (
           <button
@@ -390,19 +390,19 @@ function UsageSection(props: PanelProps) {
   return (
     <section class="ai-usage" aria-labelledby="ai-usage-title">
       <div class="ai-usage-heading">
-        <div>
-          <div class="ai-usage-title">
+        <div class="ai-usage-title">
+          <div class="heading-title">
             <h2 id="ai-usage-title">{t('Расход токенов')}</h2>
-            <span class="ai-usage-source" title={report()?.version ? `codeburn ${report()?.version}` : undefined}>
-              codeburn
-              <Show when={periodLoading() || report()?.refreshing} fallback={
-                <Show when={refreshed()}>
-                  {(at) => <> · <time datetime={at()} aria-label={t('Обновлено в {0}', { '0': formatTime(at()) })}>{formatTime(at(), false)}</time></>}
-                </Show>
-              }>{' · '}{t('Обновляем…')}</Show>
-            </span>
+            <InfoTip topic={t('Расход токенов')}><p>{t('Стоимость по тарифам API')}</p></InfoTip>
           </div>
-          <p>{t('Стоимость по тарифам API')}</p>
+          <span class="ai-usage-source" title={report()?.version ? `codeburn ${report()?.version}` : undefined}>
+            codeburn
+            <Show when={periodLoading() || report()?.refreshing} fallback={
+              <Show when={refreshed()}>
+                {(at) => <> · <time datetime={at()} aria-label={t('Обновлено в {0}', { '0': formatTime(at()) })}>{formatTime(at(), false)}</time></>}
+              </Show>
+            }>{' · '}{t('Обновляем…')}</Show>
+          </span>
         </div>
         <UsagePeriods value={usagePeriod()} onChange={(period) => props.panel.setRoute({ usagePeriod: period })} />
       </div>
@@ -478,12 +478,14 @@ export function AiTools(props: PanelProps) {
   }
   return (
     <section class="page-view ai-view" aria-labelledby="ai-view-title" hidden={props.panel.route().view !== 'ai'}>
-      <header class="page-heading">
-        <div>
-          <h1 id="ai-view-title">{t('Нагрузка ИИ')}</h1>
-          <p class="page-description">{t('Ресурсы локальных приложений и CLI. Веб-чаты видны в диспетчере задач браузера.')}</p>
-        </div>
-      </header>
+      <PageHeading id="ai-view-title" title={t('Нагрузка ИИ')} context={
+        <InfoTip topic={t('Нагрузка ИИ')}>
+          <p>{t('Ресурсы локальных приложений и CLI. Веб-чаты видны в диспетчере задач браузера.')}</p>
+          <p>{t('Сегменты показывают долю в нагрузке ИИ. Нажмите для деталей.')}</p>
+          <p>{t('CPU 100% — одно ядро. RSS — резидентная память, общие страницы могут учитываться повторно.')}</p>
+          <p>{t('Распознаются: {0}', { '0': Object.values(AI_TOOLS).join(', ') })}</p>
+        </InfoTip>
+      } />
       <Show when={!fresh() || !tools()}>
         <p class="dashboard-snapshot-note">{t('Нет свежих данных')}</p>
       </Show>
@@ -504,8 +506,6 @@ export function AiTools(props: PanelProps) {
                   )}
                 </For>
               </div>
-              <p class="dashboard-resource-note">{t('Сегменты показывают долю в нагрузке ИИ. Нажмите для деталей.')}</p>
-              <p class="dashboard-resource-note">{t('CPU 100% — одно ядро. RSS — резидентная память, общие страницы могут учитываться повторно.')}</p>
             </div>
           </Show>
           <div class="ai-tool-list">
@@ -519,7 +519,6 @@ export function AiTools(props: PanelProps) {
         </div>
       </Show>
       <UsageSection panel={props.panel} />
-      <p class="dashboard-resource-note">{t('Распознаются: {0}', { '0': Object.values(AI_TOOLS).join(', ') })}</p>
     </section>
   );
 }
