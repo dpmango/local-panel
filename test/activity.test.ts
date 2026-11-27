@@ -3,7 +3,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HealthTracker, readActivity } from '../src/activity.ts';
-import type { ProjectConfig, Snapshot } from '../src/types.ts';
+import type { Probe, ProjectConfig, Snapshot } from '../src/types.ts';
 
 const folders: string[] = [];
 afterEach(async () => { await Promise.all(folders.splice(0).map(p => rm(p, { recursive: true, force: true }))); });
@@ -67,4 +67,22 @@ test('one-second monitoring preserves failure confirmation and changing interval
   const fast = snapshot(true);
   await reconfigured.enrich(fast, config, 130000);
   expect(fast.resumedAt).toBeNull();
+});
+
+test('an HTTP incident counts distinct probes and awaits a new response after restart', async () => {
+  const root = await fixture();
+  const config: ProjectConfig[] = [{ id: 'p', name: 'P', path: root, stack: [], services: [{ id: 'web', name: 'Web', kind: 'web', runtime: 'Bun', probe: 'http://127.0.0.1:8481/health' }] }];
+  const tracker = new HealthTracker();
+  const observe = async (probe: Probe | null, at: number) => {
+    const snapshot: Snapshot = { scannedAt: new Date(at).toISOString(), intervalMs: 10000, scanning: false, error: null, ports: [], projects: [{ id: 'p', name: 'P', path: root, stack: [], source: 'configured', temporary: false, status: 'running', cpuPercent: 0, memoryBytes: 0, services: [{ id: 'p:web', name: 'Web', kind: 'web', runtime: 'Bun', status: probe?.error ? 'unavailable' : probe ? 'responding' : 'listening', pids: [100], endpoints: [], cpuPercent: 0, memoryBytes: 0, uptime: null, url: null, probe, logs: [] }] }] };
+    await tracker.enrich(snapshot, config, at);
+    return snapshot.issues ?? [];
+  };
+  const failed: Probe = { code: 503, latencyMs: 1, error: 'HTTP 503' };
+  for (const at of [100000, 110000, 120000]) expect(await observe(failed, at)).toEqual([]);
+  expect(await observe({ ...failed }, 130000)).toEqual([]);
+  const issues = await observe({ ...failed }, 140000);
+  expect(issues).toHaveLength(1);
+  expect(await observe(null, 150000)).toEqual(issues);
+  expect(await observe({ code: 200, latencyMs: 1, error: null }, 160000)).toEqual([]);
 });

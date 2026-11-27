@@ -67,6 +67,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
   const csrfToken = randomBytes(32).toString('hex');
   const version = (await Bun.file(resolve(ROOT, 'package.json')).json()).version;
   let stopping = false;
+  const monitoringSettings = store.getMonitoringSettings();
   const monitor = new Monitor(store.getConfigs(), async (snapshot, config) => {
     if (snapshot.error) { snapshot.projectOrder = store.getProjectOrder(); store.record(snapshot); return; }
     await health.enrich(snapshot, config);
@@ -83,7 +84,8 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
     snapshot.historySince = store.historySince;
     for (const project of snapshot.projects) project.lastSeenAt = store.getLastSeen(project.id);
     monitor.config = store.getConfigs();
-  }, store.getMonitoringSettings().intervalMs, projectsRoot);
+  }, monitoringSettings.intervalMs, projectsRoot);
+  monitor.setHttpProbeIntervalMs(monitoringSettings.httpProbeIntervalMs);
   monitor.snapshot.projectOrder = store.getProjectOrder();
   const snapshot = () => ({ ...monitor.snapshot, menuScale });
   const software = new SoftwareMonitor(store, () => ({ config: store.getConfigs(), snapshot: monitor.snapshot }), options.softwareNetwork ?? true, report => { void notifications.observeSoftware(report); });
@@ -104,8 +106,9 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         try {
           const input = await body(request);
           if (request.method === 'PUT' && url.pathname === '/api/monitoring') {
-            const settings = store.saveMonitoringInterval(input?.intervalMs);
+            const settings = store.saveMonitoringSettings(input?.intervalMs, input?.httpProbeIntervalMs);
             monitor.setIntervalMs(settings.intervalMs);
+            monitor.setHttpProbeIntervalMs(settings.httpProbeIntervalMs);
             return json(settings);
           }
           if (request.method === 'PUT' && url.pathname === '/api/menu-scale') {

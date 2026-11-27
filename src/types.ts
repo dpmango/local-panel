@@ -8,7 +8,10 @@ export type NotificationReport = NotificationState & { available: boolean };
 export const MONITORING_INTERVALS = [1000, 2000, 5000, 10000, 30000] as const;
 export const DEFAULT_MONITORING_INTERVAL_MS = 5000;
 export type MonitoringInterval = typeof MONITORING_INTERVALS[number];
-export type MonitoringSettings = { intervalMs: MonitoringInterval };
+export const HTTP_PROBE_INTERVALS = [10_000, 15_000, 20_000, 30_000, 60_000] as const;
+export const DEFAULT_HTTP_PROBE_INTERVAL_MS = 20_000;
+export type HttpProbeInterval = typeof HTTP_PROBE_INTERVALS[number];
+export type MonitoringSettings = { intervalMs: MonitoringInterval; httpProbeIntervalMs: HttpProbeInterval };
 export type MenuScale = { cpuPercent: number; memoryGiB: number };
 export const DEFAULT_MENU_SCALE: MenuScale = { cpuPercent: 100, memoryGiB: 1 };
 export type Activity = { state: 'ok' | 'stale' | 'unknown' | 'not-configured'; heartbeatAt: string | null; lastSuccessAt: string | null; detail: string };
@@ -90,6 +93,7 @@ export type AiUsageReport = {
 };
 export type Snapshot = {
   scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
+  httpProbeIntervalMs?: HttpProbeInterval;
   projects: Project[]; ports: Port[];
   host?: { cpuCount: number; memoryBytes: number };
   menuScale?: MenuScale;

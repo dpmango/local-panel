@@ -205,7 +205,7 @@ private struct PanelResources: View {
         }.font(.caption.monospacedDigit()).fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : panelText("Нет текущих данных о нагрузке"))
-            .help(statusHelp ?? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ RSS. Цвет зависит от ресурсов Mac."))
+            .help(statusHelp ?? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ. Цвет зависит от ресурсов Mac."))
     }
 
     private func ring(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {

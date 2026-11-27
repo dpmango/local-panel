@@ -87,7 +87,7 @@ Mutations require JSON up to 64 KiB and `X-Panel-Token`. A revision/operation co
 | `GET /api/history` | Optional `project`, `service`, `actions=1`; `hours` is 1, 6, 24, 168, or 720; `service` requires `project` |
 | `GET /api/logs` | Project stream or registered `source`, with optional `lines`; never an arbitrary path |
 | `POST /api/control` | `{ projectId, serviceId, action, operationId, expectedLabel }`; action is start/stop/restart |
-| `GET/PUT /api/monitoring` | `{ intervalMs }`; numeric 1000/2000/5000/10000/30000, default 5000; invalid values return 400 |
+| `GET/PUT /api/monitoring` | `{ intervalMs, httpProbeIntervalMs }`. PUT accepts either or both. Resource options are 1000/2000/5000/10000/30000 (default 5000). HTTP options are 10000/15000/20000/30000/60000 (default 20000), the minimum per component across all projects. Invalid values return 400. |
 | `PUT /api/menu-scale` | `{ cpuPercent, memoryGiB }`; both must be finite numbers greater than zero. Defaults are 100 and 1. Returns the saved pair, which appears as `menuScale` in the next snapshot. |
 | `GET/PUT /api/notifications` | `{ enabled, available, lastSubmittedAt, error }`; PUT accepts `{ enabled }` |
 | `POST /api/notifications/test` | Fixed notification; 409 when disabled/cancelled, 503 on delivery-command error |

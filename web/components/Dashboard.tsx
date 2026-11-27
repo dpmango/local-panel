@@ -14,7 +14,7 @@ import { summarizeResources } from '../lib/dashboard.ts';
 import { formatBytes, formatCpu, formatMoment, isFreshSnapshot } from '../lib/format.ts';
 import { securityStatus, SEVERITY } from '../lib/software.ts';
 import { hasHostResourceData } from '../../src/resources.ts';
-import { createResourceHighlight, ResourceSegment } from './ui.tsx';
+import { createResourceHighlight, InfoTip, PageHeading, ResourceSegment } from './ui.tsx';
 
 const colors = [
   '#99c4ed',
@@ -86,12 +86,16 @@ function Widget(props: {
   view: View;
   link?: string;
   class?: string;
+  help?: JSX.Element;
   children?: JSX.Element;
 }) {
   return (
     <section class={`dashboard-widget ${props.class || ''}`}>
       <div class="dashboard-widget-heading">
-        <h2>{props.title}</h2>
+        <div class="heading-title">
+          <h2>{props.title}</h2>
+          <Show when={props.help}><InfoTip topic={props.title}>{props.help}</InfoTip></Show>
+        </div>
         <Action panel={props.panel} view={props.view}>
           {props.link || t("Подробнее")}
         </Action>
@@ -139,7 +143,15 @@ function Ranking(props: {
     <section class={`dashboard-ranking dashboard-ranking-${props.kind}`}>
       <div class="dashboard-ranking-heading">
         <div>
-          <h2>{heading()}</h2>
+          <div class="heading-title">
+            <h2>{heading()}</h2>
+            <InfoTip topic={heading()}>
+              <p>{props.kind === 'cpu'
+                ? t("100% CPU = одно ядро. Полосы показывают долю среди проектов.")
+                : t("Память процессов. Полосы показывают долю среди проектов, не от памяти Mac.")}</p>
+              <p>{t("Видимые проекты с данными: ")}{props.summary.known.length} {t(" из ")}{props.summary.projects.length}{t(". Скрытые и архивные проекты не входят в суммы. Общие страницы памяти разных процессов могут учитываться повторно.")}</p>
+            </InfoTip>
+          </div>
           <p>{props.fresh ? t("Сейчас у проектов") : t("Последний снимок проектов")}</p>
         </div>
         <strong class="dashboard-resource-total">{format(total())}</strong>
@@ -204,11 +216,6 @@ function Ranking(props: {
           </button>
         </Show>
       </Show>
-      <p class="dashboard-card-note">
-        {props.kind === 'cpu'
-          ? t("100% CPU = одно ядро. Полосы показывают долю среди проектов.")
-          : t("RSS процессов. Полосы показывают долю среди проектов, не от памяти Mac.")}
-      </p>
     </section>
   );
 }
@@ -294,14 +301,10 @@ export function Dashboard(props: PanelProps) {
     <section
       id="dashboard-view"
       class="page-view"
-      aria-label={t("Общий обзор проектов")}
+      aria-labelledby="dashboard-heading"
       hidden={panel.route().view !== 'dashboard'}
     >
-      <header class="page-heading">
-        <div>
-          <h1>{t("Обзор проектов")}</h1>
-          <p class="page-description">{t("Кто потребляет ресурсы и что требует внимания на этом Mac.")}</p>
-        </div>
+      <PageHeading id="dashboard-heading" title={t("Обзор проектов")}>
         <div class="dashboard-context">
           <Stat
             label={t("проектов работают")}
@@ -314,7 +317,7 @@ export function Dashboard(props: PanelProps) {
             value={summary().known.length ? summary().processes : '—'}
           />
         </div>
-      </header>
+      </PageHeading>
       <Show when={!fresh()}>
         <p class="dashboard-snapshot-note">
           {panel.snapshot()?.scannedAt
@@ -328,9 +331,6 @@ export function Dashboard(props: PanelProps) {
             <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="cpu" highlight={highlight} />
             <Ranking panel={panel} summary={summary()} palette={palette()} fresh={fresh()} kind="memory" highlight={highlight} />
           </div>
-          <p class="dashboard-resource-note">
-            {t("Видимые проекты с данными: ")}{summary().known.length} {t(" из ")}{summary().projects.length}{t(". Скрытые и архивные проекты не входят в суммы. Общие страницы памяти разных процессов могут учитываться повторно.")}
-          </p>
         </div>
         <div class="dashboard-attention">
           <Widget panel={panel} title={t("Требует внимания")} view="projects" link={t("Все проекты")}>
@@ -367,6 +367,10 @@ export function Dashboard(props: PanelProps) {
           <Widget
             panel={panel}
             title={t("Версии и CVE")}
+            help={<>
+              <p>{t("Версия из lock-файла; установка не подтверждена")}</p>
+              <p>{t("Совпадение по версии требует проверки условий эксплуатации. Отсутствие совпадений не доказывает безопасность.")}</p>
+            </>}
             view="software"
             link={t("Открыть каталог")}
             class="dashboard-security"
@@ -463,7 +467,7 @@ export function Dashboard(props: PanelProps) {
                   <p class="dashboard-card-note">
                     {panel.software()?.checking ? t("Проверка выполняется. ") : ''}{t("Проверено:")}{' '}
                     {formatMoment(panel.software()?.checkedAt)}{t(". Сетевые проверки")}{' '}
-                    {panel.software()?.networkEnabled ? t("включены") : t("выключены")}{t(". Lock-файл не подтверждает установку; совпадение CVE требует оценки условий эксплуатации.")}</p>
+                    {panel.software()?.networkEnabled ? t("включены") : t("выключены")}</p>
                 </>
               )}
             </Show>
@@ -541,8 +545,6 @@ export function Dashboard(props: PanelProps) {
                 )}
               </For>
             </div>
-            <p class="dashboard-card-note">
-              {t("Все слушающие TCP-порты, включая инфраструктуру и системные процессы.")}</p>
           </Widget>
           <Widget panel={panel} title={t("Последние события")} view="history" link={t("Вся история")}>
             <Show when={t(historyError())}>

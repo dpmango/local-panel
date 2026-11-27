@@ -100,5 +100,5 @@ func panelMenuTooltip(resources: PanelResourceSummary?, notice: String?, issueCo
     let cpuShare = resources.cpuFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
     let memoryShare = resources.memoryFraction.map { panelCPU($0 * 100) } ?? panelText("нет данных")
     let legend = panelMenuLegend(resources.menuScale)
-    return panelText("Local Panel — нагрузка проектов\nСверху CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСнизу RAM (RSS): \(memory) · \(memoryShare) памяти Mac\n\(legend)\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти.")
+    return panelText("Local Panel — нагрузка проектов\nСверху CPU: \(cpu) · \(cpuShare) всех CPU Mac\nСнизу RAM: \(memory) · \(memoryShare) памяти Mac\n\(legend)\nУчтено проектов: \(resources.knownCount) из \(resources.projectCount). Проблем: \(issueCount).\nRSS может повторно учитывать общие страницы памяти.")
 }

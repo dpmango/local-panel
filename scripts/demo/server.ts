@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { history, intervalMs, logs, registry, snapshot, usage } from './fixtures.ts';
 import { software } from './software.ts';
-import type { NotificationReport } from '../../src/types.ts';
+import { DEFAULT_HTTP_PROBE_INTERVAL_MS, type NotificationReport } from '../../src/types.ts';
 import { isAiUsagePeriod } from '../../src/usage.ts';
 
 const root = resolve(import.meta.dir, '../..');
@@ -35,7 +35,7 @@ export async function demoHandler(dist = resolve(root, 'dist')) {
     switch (pathname) {
       case '/api/session': return Response.json({ csrfToken: '' });
       case '/api/notifications': return Response.json(notification);
-      case '/api/monitoring': return Response.json({ intervalMs });
+      case '/api/monitoring': return Response.json({ intervalMs, httpProbeIntervalMs: DEFAULT_HTTP_PROBE_INTERVAL_MS });
       case '/api/snapshot': return Response.json(snapshot());
       case '/api/projects': return Response.json(registry());
       case '/api/history': return Response.json(history(searchParams));

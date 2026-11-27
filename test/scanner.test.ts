@@ -235,6 +235,126 @@ test('autodiscovery groups inherited sockets across a multi-port process tree', 
   });
 });
 
+test('HTTP probes share the selected cadence across projects without delaying resource scans', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    const root = '/tmp/panel-probe-fixture';
+    const url = 'http://127.0.0.1:8481/health';
+    const service = { id: 'web', name: 'Web', kind: 'web', runtime: 'Bun', port: 8481, probe: url };
+    const otherUrl = 'http://127.0.0.1:8482/health';
+    const monitor = new Monitor([
+      { id: 'fixture', name: 'Fixture', path: root, stack: [], services: [service] },
+      { id: 'other', name: 'Other', path: root + '-other', stack: [], services: [{ ...service, port: 8482, probe: otherUrl }] },
+    ]);
+    let now = 100000, rss = 1024;
+    Date.now = () => now;
+    Bun.spawn = args => {
+      const value = args[0] === '/bin/ps' && args[2].startsWith('pid=,ppid=')
+        ? '100 1 1.0 ' + rss + ' 01:00 /bin/bun\\n200 1 1.0 1024 01:00 /bin/bun'
+        : args[0] !== '/usr/sbin/lsof' ? ''
+        : args.includes('cwd,1,2') ? 'p100\\nfcwd\\ntDIR\\nn' + root + '\\np200\\nfcwd\\ntDIR\\nn' + root + '-other'
+        : 'p100\\ncbun\\nn127.0.0.1:8481\\np200\\ncbun\\nn127.0.0.1:8482';
+      return { stdout: new Blob([value]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const requests = [];
+    let otherRequests = 0;
+    globalThis.fetch = target => {
+      if (target === otherUrl) { otherRequests++; return Promise.resolve(new Response(null, { status: 204 })); }
+      return new Promise(resolve => requests.push({ target, resolve }));
+    };
+    const states = [];
+    const scan = async () => {
+      await monitor.scan(false);
+      if (monitor.snapshot.error) throw new Error(monitor.snapshot.error);
+      const service = monitor.snapshot.projects[0].services[0];
+      states.push([requests.length, otherRequests, service.memoryBytes / 1024, service.probe?.code ?? null]);
+    };
+    const respond = async (index, status) => {
+      requests[index].resolve(new Response(null, { status }));
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    await scan();
+    rss += 128; now += 1000;
+    await scan();
+    await respond(0, 200);
+    now += 13000;
+    monitor.setHttpProbeIntervalMs(15000);
+    await scan();
+    now += 1000;
+    await scan();
+    service.probe = url + 'z';
+    await scan();
+    await respond(2, 204);
+    await respond(1, 503);
+    await scan();
+    console.log(JSON.stringify({ states, urls: requests.map(request => request.target) }));
+    await monitor.stop();
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  expect(JSON.parse(output)).toEqual({
+    states: [[1, 1, 1024, null], [1, 1, 1152, null], [1, 1, 1152, 200], [2, 2, 1152, 200], [3, 2, 1152, null], [3, 2, 1152, 204]],
+    urls: ['http://127.0.0.1:8481/health', 'http://127.0.0.1:8481/health', 'http://127.0.0.1:8481/healthz'],
+  });
+});
+
+test('PostgreSQL resident memory replaces RSS in its row and project total without refreshing every scan', async () => {
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const fixture = `
+    import { Monitor } from ${JSON.stringify(scanner)};
+    const project = { id: 'p', name: 'Project', path: '/tmp/panel-probe-fixture', stack: [], services: [
+      { id: 'db', name: 'PostgreSQL', kind: 'database', runtime: 'PostgreSQL', launchd: 'fixture.db' },
+      { id: 'api', name: 'API', kind: 'api', runtime: 'Bun', launchd: 'fixture.api' },
+    ] };
+    const monitor = new Monitor([project]);
+    let now = 100000, fail = false, pid = 100;
+    const requests = [];
+    Date.now = () => now;
+    Bun.spawn = args => {
+      const { 0: command } = args;
+      const rows = [[pid, 1, '/opt/bin/postgres'], [pid + 1, pid, 'postgres: worker'], [200, 1, '/bin/bun']];
+      let output = '';
+      if (command === '/bin/ps' && args[2].startsWith('pid=,ppid=')) {
+        output = rows.map(([p, parent, executable]) => p + ' ' + parent + ' 1.0 1024 01:00 ' + executable).join('\\n');
+      } else if (command === '/bin/launchctl') {
+        output = 'pid = ' + (args.at(-1).endsWith('.db') ? pid : 200);
+      } else if (command === '/usr/bin/footprint') {
+        requests.push(args.slice(4));
+        output = 'postgres [' + pid + ']: 64-bit    Footprint: 800000 B\\n 800000 B 200000 B 0 B 0 B 3 TOTAL\\n';
+        if (!fail) output += 'postgres [' + (pid + 1) + ']: 64-bit    Footprint: 900000 B\\nSummary Footprint: 1100000 B\\n 1100000 B 200000 B 0 B 0 B 4 TOTAL\\n';
+      }
+      return { stdout: new Blob([output]).stream(), exited: Promise.resolve(0), kill() {} };
+    };
+    const results = [];
+    const scan = async () => {
+      await monitor.scan();
+      if (monitor.snapshot.error) throw new Error(monitor.snapshot.error);
+      const p = monitor.snapshot.projects[0];
+      results.push([requests.length, p.cpuPercent, p.services[0].memoryBytes, p.services[1].memoryBytes, p.memoryBytes]);
+    };
+    await scan();
+    now += 1000;
+    await scan();
+    now += 19000; fail = true;
+    await scan();
+    now += 1000;
+    await scan();
+    pid = 110; fail = false;
+    await scan();
+    await monitor.stop();
+    console.log(JSON.stringify({ requests, results }));
+  `;
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
+  const output = await child.stdout.text(), error = await child.stderr.text();
+  expect(await child.exited, error).toBe(0);
+  expect(JSON.parse(output)).toEqual({
+    requests: [['-p', '100', '-p', '101'], ['-p', '100', '-p', '101'], ['-p', '110', '-p', '111']],
+    results: [1, 1, 2, 2, 3].map(requestCount => [requestCount, 3, 900000, 1048576, 1948576]),
+  });
+});
+
 test('collector failures and recovery reach the history recorder', async () => {
   const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
   const store = new URL('../src/store.ts', import.meta.url).pathname;

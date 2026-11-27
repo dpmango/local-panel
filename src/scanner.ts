@@ -6,15 +6,19 @@ import type { AiProcessGroup, AiToolId, AiToolUsage, Endpoint, Port, Probe, Proj
 import { latestProjectFile, type LogFile } from './logs.ts';
 import { runCommand as command, stopCommands } from './system.ts';
 import { isTaskPath } from './config.ts';
-import { AI_TOOLS, DEFAULT_MONITORING_INTERVAL_MS, type MonitoringInterval } from './types.ts';
+import { AI_TOOLS, DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MONITORING_INTERVAL_MS, type HttpProbeInterval, type MonitoringInterval } from './types.ts';
 import { collectComposeContainers, matchesPublishedTcp, type ComposeObservation } from './docker.ts';
 
 const DISCOVERY_INTERVAL_MS = 10000;
+const POSTGRES_MEMORY_INTERVAL_MS = 20000;
+const POSTGRES_MEMORY_MAX_AGE_MS = 60000;
 const DEFAULT_PROJECTS_ROOT = resolve(homedir(), 'projects');
 const OWN_ROOT = resolve(import.meta.dir, '..');
 type Proc = { pid: number; parent: number; cpu: number; memory: number; uptime: string; executable: string };
 type Listener = { pid: number; name: string; address: string; port: number };
 type Files = { cwd: string; logs: string[] };
+type ProbeSample = { url: string; pid: number; startedAt: number; pending: boolean; result: Probe | null };
+type PostgresMemorySample = { roots: string; startedAt: number; pending: boolean; result: { at: number; bytes: number } | null };
 
 export function parseProcesses(text: string): Map<number, Proc> {
   const result = new Map<number, Proc>();
@@ -256,11 +260,28 @@ function summarize(project: Project, processes: Map<number, Proc>) {
   project.memoryBytes = totals.memoryBytes;
 }
 
+async function residentFootprint(pids: number[]): Promise<number | null> {
+  try {
+    const text = await command(['/usr/bin/footprint', '-f', 'bytes', '--swapped', ...pids.flatMap(pid => ['-p', String(pid)])], [0], 1500);
+    const measured = new Set(Array.from(text.matchAll(/^.+ \[(\d+)\]: \d+-bit\s+Footprint:/gm), match => Number(match[1])));
+    if (pids.some(pid => !measured.has(pid))) return null;
+    const summary = text.lastIndexOf('\nSummary Footprint:');
+    if (pids.length > 1 && summary < 0) return null;
+    const totals = Array.from(text.slice(Math.max(0, summary)).matchAll(/^ *(\d+) B +(\d+) B +\d+ B +\d+ B +\d+ +TOTAL *$/gm)).at(-1);
+    if (!totals) return null;
+    // The Dirty column includes the uncompressed size of swapped and compressed pages.
+    const resident = Number(totals[1]) - Number(totals[2]);
+    return Number.isSafeInteger(resident) && resident >= 0 ? resident : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function probe(url: string): Promise<Probe> {
-  const target = new URL(url);
-  if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:') return { code: null, latencyMs: null, error: 'Проверка допускается только на 127.0.0.1' };
   const start = performance.now();
   try {
+    const target = new URL(url);
+    if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:') return { code: null, latencyMs: null, error: 'Проверка допускается только на 127.0.0.1' };
     // Локальные пробы не должны уходить через HTTP_PROXY.
     const response = await fetch(url, { redirect: 'manual', proxy: false, signal: AbortSignal.timeout(1500) });
     await response.body?.cancel();
@@ -293,6 +314,8 @@ export class Monitor {
   subscribers = new Set<(state: Snapshot) => void>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private inFlight: Promise<void> | null = null;
+  private readonly probeSamples = new Map<string, ProbeSample>();
+  private readonly postgresMemorySamples = new Map<string, PostgresMemorySample>();
   setupProcesses(pids: number[]) {
     const discovery = this.discovery;
     if (!discovery) return [];
@@ -312,9 +335,11 @@ export class Monitor {
   private schedule() { this.timer = setInterval(() => void this.scan(false), this.snapshot.intervalMs); }
   start() { void this.scan(); this.schedule(); }
   setIntervalMs(intervalMs: MonitoringInterval) {
+    if (this.snapshot.intervalMs === intervalMs) return;
     this.snapshot.intervalMs = intervalMs;
     if (this.timer) { clearInterval(this.timer); this.schedule(); }
   }
+  setHttpProbeIntervalMs(intervalMs: HttpProbeInterval) { this.snapshot.httpProbeIntervalMs = intervalMs; }
   stop() { clearInterval(this.timer); this.timer = undefined; this.discoveryRequested = false; stopCommands(); return this.inFlight ?? Promise.resolve(); }
 
   scan(forceDiscovery = true): Promise<void> {
@@ -327,6 +352,44 @@ export class Monitor {
       if (this.discoveryRequested && this.timer) void this.scan(false);
     });
     return this.inFlight;
+  }
+
+  private readProbe(id: string, url: string, pid: number): Probe | null {
+    const now = Date.now();
+    const previous = this.probeSamples.get(id);
+    const sample = previous?.url === url && previous.pid === pid
+      ? previous
+      : { url, pid, startedAt: -Infinity, pending: false, result: null };
+    const intervalMs = this.snapshot.httpProbeIntervalMs ?? DEFAULT_HTTP_PROBE_INTERVAL_MS;
+    if (!sample.pending && (now < sample.startedAt || now - sample.startedAt >= intervalMs)) {
+      sample.startedAt = now;
+      sample.pending = true;
+      this.probeSamples.set(id, sample);
+      void probe(url).then(result => {
+        sample.result = result;
+        sample.pending = false;
+      });
+    }
+    return sample.result;
+  }
+
+  private async postgresMemory(groupId: string, pids: number[], processes: Map<number, Proc>, now: number): Promise<number | null> {
+    const members = new Set(pids);
+    const roots = pids.filter(pid => !members.has(processes.get(pid)!.parent)).join(',');
+    const previous = this.postgresMemorySamples.get(groupId);
+    const sample = previous?.roots === roots ? previous : { roots, startedAt: -Infinity, pending: false, result: null };
+    if (!sample.pending && (now < sample.startedAt || now - sample.startedAt >= POSTGRES_MEMORY_INTERVAL_MS)) {
+      sample.startedAt = now;
+      sample.pending = true;
+      this.postgresMemorySamples.set(groupId, sample);
+      const request = residentFootprint(pids).then(bytes => {
+        sample.pending = false;
+        if (bytes !== null) sample.result = { at: now, bytes };
+      });
+      if (sample !== previous) await request;
+    }
+    return sample.result && now >= sample.result.at && now - sample.result.at <= POSTGRES_MEMORY_MAX_AGE_MS
+      ? sample.result.bytes : null;
   }
 
   private async collect(forceDiscovery: boolean) {
@@ -417,6 +480,7 @@ export class Monitor {
         logFiles.set(id, { id, label, path: file, root: project.path });
         service.logs.push({ id, label });
       };
+      const activeProbes = new Set<string>();
       for (const config of configUsed) {
         if (config.source === 'discovered' && isTaskPath(config.path, this.projectsRoot)) continue;
         const project: Project = { id: config.id, name: config.name, path: resolve(config.path), stack: config.stack, source: config.source ?? 'configured', temporary: config.path.startsWith(resolve(this.projectsRoot, 'work') + sep), status: 'unknown', cpuPercent: 0, memoryBytes: 0, services: [] };
@@ -447,10 +511,14 @@ export class Monitor {
           const matched = [...pids].filter(pid => processes.has(pid));
           const list = matched.filter(pid => (c.id.startsWith('task-') || !taskPids.has(pid)) && (!automatic || !assignments.has(pid)) && (databasePids.has(c.id) || !separatedPids.has(pid)));
           if (automatic && matched.length && !list.length) continue;
-          const endpoints = endpointsFor(listeners.filter(l => list.includes(l.pid)));
-          const result = list.length && c.probe ? await probe(c.probe) : null;
+          const sockets = listeners.filter(l => list.includes(l.pid));
+          const endpoints = endpointsFor(sockets);
+          const id = `${project.id}:${c.id}`;
+          const probePid = sockets.find(l => l.port === c.port)?.pid ?? list[0];
+          const result = c.probe && probePid !== undefined ? this.readProbe(id, c.probe, probePid) : null;
+          if (c.probe && probePid !== undefined) activeProbes.add(id);
           const service: Service = {
-            id: `${project.id}:${c.id}`, name: c.name, kind: c.kind, runtime: c.runtime, ...(c.customName ? { customName: true } : {}),
+            id, name: c.name, kind: c.kind, runtime: c.runtime, ...(c.customName ? { customName: true } : {}),
             status: !list.length ? 'stopped' : result ? result.error ? 'unavailable' : 'responding' : endpoints.length ? 'listening' : 'running',
             pids: list, endpoints, ...metrics(list, processes), url: c.url ?? null, probe: result, logs: [],
           };
@@ -466,6 +534,7 @@ export class Monitor {
         summarize(project, processes);
         projects.push(project);
       }
+      for (const id of this.probeSamples.keys()) if (!activeProbes.has(id)) this.probeSamples.delete(id);
       for (const [id, group] of taskGroups) {
         const pids = group.pids.filter(pid => !assignments.has(pid));
         if (!pids.length) continue;
@@ -553,7 +622,8 @@ export class Monitor {
         (project.containers ??= []).push(container);
         if (!project.stack.includes('Docker Compose')) project.stack.push('Docker Compose');
       }
-      for (const project of projects) {
+      const activePostgresGroups = new Set<string>();
+      await Promise.all(projects.map(async project => {
         for (const service of project.services.filter(s => s.kind === 'discovered')) {
           service.pids = [...new Set(service.pids)];
           const owned = new Set(service.pids);
@@ -565,7 +635,26 @@ export class Monitor {
           }
         }
         summarize(project, processes);
-      }
+        const samples = await Promise.all(project.services.map(async service => {
+          if (runtime(service.runtime) !== 'PostgreSQL') return null;
+          const pids = service.pids.filter(pid => /^postgres(?::|$)/.test(basename(processes.get(pid)!.executable))).sort((a, b) => a - b);
+          if (!pids.length) return null;
+          activePostgresGroups.add(service.id);
+          const bytes = await this.postgresMemory(service.id, pids, processes, now);
+          return bytes === null ? null : { service, pids, bytes };
+        }));
+        const accounted = new Set<number>();
+        for (const sample of samples) {
+          if (!sample) continue;
+          const { service, pids, bytes } = sample;
+          const adjustment = bytes - metrics(pids, processes).memoryBytes;
+          service.memoryBytes += adjustment;
+          if (pids.some(pid => accounted.has(pid))) continue;
+          for (const pid of pids) accounted.add(pid);
+          project.memoryBytes += adjustment;
+        }
+      }));
+      for (const id of this.postgresMemorySamples.keys()) if (!activePostgresGroups.has(id)) this.postgresMemorySamples.delete(id);
       const portGroups = new Map<string, Port>();
       for (const l of listeners) {
         const owner = assignments.get(l.pid);
@@ -589,7 +678,7 @@ export class Monitor {
       const chatgpt = aiTools.find(tool => tool.id === 'chatgpt')?.groups.map(group => ({
         ...group, id: group.id === 'core' ? 'codex' as const : group.id,
       })) ?? [];
-      this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
+      this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, httpProbeIntervalMs: this.snapshot.httpProbeIntervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
       if (this.onSnapshot) await this.onSnapshot(this.snapshot, configUsed);
     } catch (error) {
       this.snapshot = { ...this.snapshot, scanning: false, error: error instanceof Error ? error.message : 'Ошибка сбора состояния' };

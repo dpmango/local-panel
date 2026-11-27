@@ -11,6 +11,7 @@ import type {
 } from '../lib/charts.ts';
 import { formatBytes, formatCpu, formatMoment, isFreshSnapshot } from '../lib/format.ts';
 import { hasHostResourceData, resourceGroups } from '../../src/resources.ts';
+import { InfoTip } from './ui.tsx';
 import {
   buildResourceChart,
   createHistoryData,
@@ -114,7 +115,7 @@ function MetricChart(
           {format(props.current?.()?.[metric] ?? chart().values.at(-1)?.[metric])}
         </strong>
         <span class="resource-unit-note">
-          {metric === 'cpuPercent' ? t("100% = одно ядро") : t("память процессов · RSS")}
+          {metric === 'cpuPercent' ? t("100% = одно ядро") : t("память процессов")}
         </span>
       </div>
       <Show when={!props.serviceId}>
@@ -374,7 +375,7 @@ export function ResourceCharts(props: ResourceChartsProps) {
 function PeriodButtons(props: PanelProps & { hours: Accessor<Period>; worker?: boolean }) {
   return (
     <div
-      class="resource-ranges"
+      class="resource-ranges segmented-control"
       role="group"
       aria-label={props.worker ? t("Период графиков воркера") : t("Период графика ресурсов")}
     >
@@ -434,7 +435,13 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
       hidden={!props.project()}
     >
       <div class="resource-section-heading">
-        <h2>{t("Потребление")}</h2>
+        <div class="heading-title">
+          <h2>{t("Потребление")}</h2>
+          <InfoTip topic={t("Потребление")}>
+            <p>{series()?.peaks ? t("Рекорды с {0}. ", {"0": formatMoment(series()?.peaks?.since)}) : ''}{t("Линия — среднее за ")}{hours() > 24 ? t("час") : t("минуту")}{t(", полоса — сохранённые пики. История нагрузки — 30 дней. Время московское.")}</p>
+            <p>{t("Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка.")}</p>
+          </InfoTip>
+        </div>
         <PeriodButtons panel={props.panel} hours={hours} />
       </div>
       <ResourceCharts
@@ -443,8 +450,6 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
         current={current}
         peaks={peaks}
       />
-      <p class="resource-caption">
-        {series()?.peaks ? t("Рекорды с {0}. ", {"0": formatMoment(series()?.peaks?.since)}) : ''}{t("Линия — среднее за ")}{hours() > 24 ? t("час") : t("минуту")}{t(", полоса — сохранённые пики. История нагрузки — 30 дней. Время московское.")}{' '}{t("Основные — службы проекта; фоновые — автоматически обнаруженные команды, тесты и сборки. Разделение доступно только для новых замеров; серый график и рекорд — общая нагрузка.")}</p>
       <p class="resource-error" role="status" hidden={!history.error()}>
         {t(history.error())}
       </p>

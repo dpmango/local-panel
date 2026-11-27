@@ -1,5 +1,5 @@
 import { latestProjectFile, logTimestamp, parseLogLine, readProjectFile } from './logs.ts';
-import type { Activity, ActivityConfig, Issue, ProjectConfig, Snapshot } from './types.ts';
+import type { Activity, ActivityConfig, Issue, Probe, ProjectConfig, Snapshot } from './types.ts';
 import { readOutreachWorkerTasks, readWorkerBinding } from './outreach-worker.ts';
 import { projectHasWorkloads } from './resources.ts';
 
@@ -52,6 +52,7 @@ export class HealthTracker {
   private failures = new Map<string, { count: number; since: number }>();
   private active = new Map<string, Issue>();
   private successes = new Map<string, string>();
+  private observedHttpFailures = new WeakSet<Probe>();
   constructor(issues: Issue[] = [], private readonly workerBinding = readWorkerBinding()) { for (const issue of issues) this.active.set(issue.id, issue); }
 
   async enrich(snapshot: Snapshot, config: ProjectConfig[], now = Date.now()) {
@@ -85,11 +86,17 @@ export class HealthTracker {
         for (const [kind, failed, level, message] of conditions) {
           const id = `${service.id}:${kind}`;
           activeKeys.add(id);
-          if (!failed) { this.failures.delete(id); this.active.delete(id); continue; }
-          const failure = this.failures.get(id) ?? { count: 0, since: now };
-          failure.count++;
-          this.failures.set(id, failure);
-          if (now >= this.graceUntil && failure.count >= FAILURE_SAMPLES && now - failure.since >= FAILURE_CONFIRMATION_MS && !this.active.has(id)) this.active.set(id, { id, projectId: project.id, serviceId: service.id, level, message, since: new Date(now).toISOString() });
+          const httpProbe = kind === 'http' ? service.probe : null;
+          const awaitingHttp = kind === 'http' && sc?.probe && service.pids.length > 0 && !httpProbe;
+          if (awaitingHttp) this.failures.delete(id);
+          else if (!failed) { this.failures.delete(id); this.active.delete(id); continue; }
+          else if (!httpProbe || !this.observedHttpFailures.has(httpProbe)) {
+            if (httpProbe) this.observedHttpFailures.add(httpProbe);
+            const failure = this.failures.get(id) ?? { count: 0, since: now };
+            failure.count++;
+            this.failures.set(id, failure);
+            if (now >= this.graceUntil && failure.count >= FAILURE_SAMPLES && now - failure.since >= FAILURE_CONFIRMATION_MS && !this.active.has(id)) this.active.set(id, { id, projectId: project.id, serviceId: service.id, level, message, since: new Date(now).toISOString() });
+          }
           const issue = this.active.get(id);
           if (issue) { service.issues.push(issue); project.issues.push(issue); }
         }

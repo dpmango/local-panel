@@ -4,11 +4,11 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from
 import type { Accessor, JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
-import { Icon } from './ui.tsx';
+import { Icon, InfoTip, PageHeading } from './ui.tsx';
 import { SelectControl } from './SelectControl.tsx';
 import type { MenuScale, PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
 import type { SetupRole, SetupSuggestion } from '../../src/types.ts';
-import { ApiError, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
+import { ApiError, DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, HTTP_PROBE_INTERVALS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
 
 type FieldProps = {
   label: string;
@@ -186,9 +186,11 @@ function MenuScaleSettings({ panel }: PanelProps) {
 
   return (
     <article class="settings-card menu-scale-settings">
-      <header>
+      <header class="heading-title">
         <h2 id="menu-scale-title">{t("Индикатор в строке меню")}</h2>
-        <p class="page-description">{t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}</p>
+        <InfoTip topic={t("Индикатор в строке меню")}>
+          <p>{t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}</p>
+        </InfoTip>
       </header>
       <form aria-labelledby="menu-scale-title" aria-busy={pending()} onSubmit={save}>
         <div class="menu-scale-fields">
@@ -249,45 +251,64 @@ function MenuScaleSettings({ panel }: PanelProps) {
 }
 
 function MonitoringSettings({ panel }: PanelProps) {
+  const groups = [
+    {
+      field: 'intervalMs',
+      title: 'Интервал мониторинга',
+      hint: 'По умолчанию — 5 секунд. Новые процессы и порты обнаруживаются не чаще раза в 10 секунд. Журналы обновляются отдельно.',
+      fallback: DEFAULT_MONITORING_INTERVAL_MS,
+      options: MONITORING_INTERVALS.map(value => ({ value, changes: { intervalMs: value } })),
+    },
+    {
+      field: 'httpProbeIntervalMs',
+      title: 'Интервал HTTP-проверок',
+      hint: 'Минимальное время между проверками каждого настроенного HTTP-адреса во всех проектах.',
+      fallback: DEFAULT_HTTP_PROBE_INTERVAL_MS,
+      options: HTTP_PROBE_INTERVALS.map(value => ({ value, changes: { httpProbeIntervalMs: value } })),
+    },
+  ] as const;
   return (
     <article class="settings-card settings-monitoring">
-      <h2 id="monitoring-interval-label">{t("Интервал мониторинга")}</h2>
-      <fieldset
-        class="settings-fieldset"
-        aria-labelledby="monitoring-interval-label"
-        aria-describedby="monitoring-hint"
-        aria-busy={panel.monitoringPending()}
-        disabled={!panel.sessionReady() || !panel.snapshot()}
-        onKeyDown={event => {
-          if (panel.monitoringPending() && (event.key.startsWith('Arrow') || event.key === ' ')) event.preventDefault();
-        }}
-      >
-        <div class="settings-options">
-          <For each={MONITORING_INTERVALS}>
-            {interval => (
-              <label class="settings-option">
-                <input
-                  type="radio" name="monitoringInterval" value={interval}
-                  checked={(panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS) === interval}
-                  onClick={event => { if (panel.monitoringPending()) event.preventDefault(); }}
-                  onChange={async event => {
-                    const input = event.currentTarget;
-                    await panel.changeMonitoringInterval(Number(input.value));
-                    const selected = input.closest('fieldset')?.querySelector<HTMLInputElement>(
-                      `input[value="${panel.snapshot()?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS}"]`
-                    );
-                    if (selected) selected.checked = true;
-                  }}
-                />
-                <span>{t("{0} с", { 0: interval / 1000 })}</span>
-              </label>
-            )}
-          </For>
-        </div>
-      </fieldset>
-      <p class="page-description" id="monitoring-hint">
-        {t("По умолчанию — 5 секунд. Новые процессы и порты обнаруживаются не чаще раза в 10 секунд. Журналы обновляются отдельно.")}
-      </p>
+      <For each={groups}>{group => {
+        const labelId = `monitoring-${group.field}-label`;
+        const current = () => panel.snapshot()?.[group.field] ?? group.fallback;
+        return (
+          <div class="settings-monitoring-field">
+            <div class="heading-title">
+              <h2 id={labelId}>{t(group.title)}</h2>
+              <InfoTip topic={t(group.title)}><p>{t(group.hint)}</p></InfoTip>
+            </div>
+            <fieldset
+              class="settings-fieldset"
+              aria-labelledby={labelId}
+              aria-busy={panel.monitoringPending()}
+              disabled={!panel.sessionReady() || !panel.snapshot()}
+              onKeyDown={event => {
+                if (panel.monitoringPending() && (event.key.startsWith('Arrow') || event.key === ' ')) event.preventDefault();
+              }}
+            >
+              <div class="settings-options segmented-control">
+                <For each={group.options}>{option => (
+                  <label class="settings-option">
+                    <input
+                      type="radio" name={group.field} value={option.value}
+                      checked={current() === option.value}
+                      onClick={event => { if (panel.monitoringPending()) event.preventDefault(); }}
+                      onChange={async event => {
+                        const fieldset = event.currentTarget.closest('fieldset');
+                        await panel.changeMonitoringSettings(option.changes);
+                        const selected = fieldset?.querySelector<HTMLInputElement>(`input[value="${current()}"]`);
+                        if (selected) selected.checked = true;
+                      }}
+                    />
+                    <span>{t("{0} с", { 0: option.value / 1000 })}</span>
+                  </label>
+                )}</For>
+              </div>
+            </fieldset>
+          </div>
+        );
+      }}</For>
     </article>
   );
 }
@@ -868,9 +889,16 @@ export function Settings(props: PanelProps) {
   }
   return (
     <>
-      <header class="page-heading">
-        <h1>{t("Настройки")}</h1>
-      </header>
+      <PageHeading id="settings-heading" title={t("Настройки")}>
+        <button
+          type="button" class="button button-primary"
+          disabled={pending() || !panel.registry()}
+          onClick={() => panel.openEditor()}
+        >
+          <Icon name="plus" />
+          {t("Добавить проект")}
+        </button>
+      </PageHeading>
       <div class="settings-layout">
         <div class="settings-preferences">
           <MonitoringSettings panel={panel} />
@@ -891,21 +919,12 @@ export function Settings(props: PanelProps) {
                 ]}
               />
               <button
-                type="button" class="button button-quiet settings-catalog-refresh"
+                type="button" class="button button-outline settings-catalog-refresh"
                 aria-label={t("Обновить каталог")} title={t("Обновить каталог")}
                 disabled={pending()} onClick={reload}
               >
                 <Icon name="refresh" />
                 <span>{t("Обновить каталог")}</span>
-              </button>
-              <button
-                type="button"
-                class="button button-link"
-                disabled={pending() || !panel.registry()}
-                onClick={() => panel.openEditor()}
-              >
-                <Icon name="plus" />
-                {t("Добавить проект")}
               </button>
             </div>
           </header>
@@ -949,10 +968,10 @@ export function Settings(props: PanelProps) {
                         .join(' / ')}
                     </div>
                   </div>
-                  <div class="settings-project-actions">
+                  <div class="settings-project-actions split-actions">
                     <button
                       type="button"
-                      class="button button-link"
+                      class="button button-outline"
                       disabled={pending()}
                       aria-describedby={`settings-project-${project.id}`}
                       onClick={() => panel.openEditor(project.id)}
@@ -964,7 +983,7 @@ export function Settings(props: PanelProps) {
                       placement="bottom-end" gutter={6} modal={false}
                     >
                       <DropdownMenu.Trigger
-                        class="button button-quiet icon-button settings-project-menu-trigger"
+                        class="button button-outline icon-button settings-project-menu-trigger"
                         disabled={pending()} aria-label={t("Действия с проектом")} title={t("Действия с проектом")}
                         aria-describedby={`settings-project-${project.id}`}
                       >
@@ -983,6 +1002,7 @@ export function Settings(props: PanelProps) {
                           >
                             {project.archived ? t("Из архива") : t("В архив")}
                           </DropdownMenu.Item>
+                          <DropdownMenu.Separator class="menu-separator" />
                           <DropdownMenu.Item class="select-option settings-project-delete" onSelect={() => void removeProject(project)}>
                             {t("Удалить настройку")}
                           </DropdownMenu.Item>

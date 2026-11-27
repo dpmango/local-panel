@@ -15,7 +15,7 @@ import type {
   AiUsagePeriodKey,
   AiUsageReport,
 } from '../src/types.ts';
-export { AI_TOOLS, AI_USAGE_PERIOD_DAYS, AI_USAGE_PERIODS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS } from '../src/types.ts';
+export { AI_TOOLS, AI_USAGE_PERIOD_DAYS, AI_USAGE_PERIODS, DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, HTTP_PROBE_INTERVALS, MONITORING_INTERVALS } from '../src/types.ts';
 import type { SoftwareReport } from '../src/software-types.ts';
 import type { CatalogItem } from './lib/software.ts';
 import type { summarizeSecurity } from './lib/dashboard.ts';
@@ -175,7 +175,7 @@ export interface Panel {
   notificationPending: Accessor<boolean>;
   changeNotifications(): Promise<void>;
   monitoringPending: Accessor<boolean>;
-  changeMonitoringInterval(intervalMs: number): Promise<void>;
+  changeMonitoringSettings(changes: Partial<MonitoringSettings>): Promise<void>;
   changeMenuScale(scale: MenuScale): Promise<boolean>;
 }
 export type PanelProps = { panel: Panel };

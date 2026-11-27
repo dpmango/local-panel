@@ -1,4 +1,4 @@
-import { AI_USAGE_PERIOD_DAYS } from '../../src/types.ts';
+import { AI_USAGE_PERIOD_DAYS, DEFAULT_HTTP_PROBE_INTERVAL_MS } from '../../src/types.ts';
 import type { AiToolUsage, AiUsagePeriodKey, AiUsageReport, Endpoint, History, HistoryPoint, Issue, LogEntry, PanelEvent, Port, Project, ProjectLog, Registry, Service, Snapshot, WorkerTasks } from '../../src/types.ts';
 import { localDay, summarizeCodeburnModels } from '../../src/usage.ts';
 
@@ -184,7 +184,7 @@ export function snapshot(now = Date.now()): Snapshot {
       process: 'ControlCenter', projectId: null, projectName: null, serviceId: null, category: 'system', temporary: false },
   );
   return {
-    scannedAt: date(now), intervalMs, scanning: false, error: null, projects, ports, issues: [issue], aiTools,
+    scannedAt: date(now), intervalMs, httpProbeIntervalMs: DEFAULT_HTTP_PROBE_INTERVAL_MS, scanning: false, error: null, projects, ports, issues: [issue], aiTools,
     host: { cpuCount: 10, memoryBytes: 32 * 1024 * mib }, historySince: date(started - 30 * 24 * 60 * minute),
     projectOrder: projects.map(project => project.id),
   };

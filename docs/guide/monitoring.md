@@ -13,11 +13,13 @@ Existing roles and configured checks are preserved. An empty suggestion list mea
 | Measurement | Schedule |
 | --- | --- |
 | CPU/RSS | Every monitoring pass: 1, 2, 5, 10, or 30 seconds; default 5 |
+| HTTP reachability | At least 10, 15, 20, 30, or 60 seconds between checks per component; default 20 |
+| PostgreSQL memory | Grouped macOS measurement every 20 seconds while running |
 | Process, port, cwd, LaunchAgent discovery | At most once per 10 seconds, on the next pass |
 | Visible log tail | Every 2 seconds |
 | Resource history | At most once per 30 seconds |
 
-The monitoring choice is saved and needs no restart. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
+Both intervals are saved in Settings and apply immediately. The HTTP interval applies to all project components with a configured check. A due HTTP check starts on the next resource scan without delaying it. File heartbeats follow the resource scan. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
 
 ## Docker Compose
 
@@ -32,8 +34,8 @@ Container observation is read-only. CPU, RAM, PID, log and heartbeat views repre
 ## Resources and charts
 
 - CPU uses `ps`; 100% means one core and totals can exceed it.
-- RAM sums RSS, which may count shared pages more than once.
-- The outer ring is CPU; the inner ring is RAM. A full ring represents one core or 1 GiB RSS. Numbers remain uncapped.
+- RAM normally sums RSS, which may count shared pages more than once. For PostgreSQL it uses the resident portion of the grouped macOS footprint, counting shared pages once and excluding compressed and swapped pages. If the measurement is unavailable, the panel uses the last successful reading for up to 60 seconds, then falls back to RSS. Saved history keeps the values recorded at the time.
+- The outer ring is CPU; the inner ring is RAM. A full ring represents one core or 1 GiB. Numbers remain uncapped.
 - Stale or missing readings show dashes, not zeroes.
 
 The [AI view](./interface.md#ai) uses the same CPU and RSS snapshots for recognized local apps and CLI tools. It counts each PID once across tool groups. A separately launched project service and an ordinary browser's web chats are outside these groups. Token totals and API-equivalent costs are a separate read-only codeburn report; they do not affect CPU/RSS freshness.
@@ -44,7 +46,7 @@ History retains 30 days. Views of 1/6/24 hours use minute buckets; 7/30 days use
 
 A new issue requires three bad observations spanning at least 10 seconds. After interrupted collection, a 15-second warmup avoids treating sleep as a fresh failure.
 
-HTTP probes use direct loopback URLs without redirects. A response proves reachability, not business correctness. Heartbeats and success-log markers provide activity evidence; absent sources remain unknown.
+HTTP probes use direct loopback URLs without redirects. Resource snapshots reuse the last completed probe, and HTTP issues require three distinct failures. A response proves reachability, not business correctness. Heartbeats and success-log markers provide activity evidence; absent sources remain unknown.
 
 State events retain 24 hours; configuration actions have no retention limit.
 

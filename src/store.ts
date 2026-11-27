@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { PanelError } from './errors.ts';
 import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts';
 import { hasHostResourceData, projectHasWorkloads, resourceGroups } from './resources.ts';
-import { DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVALS, type MenuScale, type MonitoringInterval, type MonitoringSettings } from './types.ts';
+import { DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, HTTP_PROBE_INTERVALS, MONITORING_INTERVALS, type HttpProbeInterval, type MenuScale, type MonitoringInterval, type MonitoringSettings } from './types.ts';
 import type { ControlOutcome, Expected, History, Issue, PanelEvent, ProjectConfig, Registry, ResourcePeaks, Snapshot } from './types.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -99,10 +99,21 @@ export class Store {
   saveSoftwareState(report: import('./software-types.ts').SoftwareReport) { this.setMeta('software', JSON.stringify({ ...report, checking: false })); }
   getNotificationState(): import('./types.ts').NotificationState | null { const value = this.meta('notifications'); return value ? JSON.parse(value) : null; }
   saveNotificationState(state: import('./types.ts').NotificationState) { this.setMeta('notifications', JSON.stringify(state)); }
-  getMonitoringSettings(): MonitoringSettings { return { intervalMs: Number(this.meta('monitoring_interval_ms') ?? DEFAULT_MONITORING_INTERVAL_MS) as MonitoringInterval }; }
-  saveMonitoringInterval(intervalMs: unknown): MonitoringSettings {
-    if (!MONITORING_INTERVALS.includes(intervalMs as MonitoringInterval)) throw new PanelError('Выбери интервал мониторинга: 1, 2, 5, 10 или 30 секунд');
-    this.setMeta('monitoring_interval_ms', String(intervalMs));
+  getMonitoringSettings(): MonitoringSettings {
+    return {
+      intervalMs: Number(this.meta('monitoring_interval_ms') ?? DEFAULT_MONITORING_INTERVAL_MS) as MonitoringInterval,
+      httpProbeIntervalMs: Number(this.meta('http_probe_interval_ms') ?? DEFAULT_HTTP_PROBE_INTERVAL_MS) as HttpProbeInterval,
+    };
+  }
+  saveMonitoringSettings(intervalMs: unknown, httpProbeIntervalMs: unknown): MonitoringSettings {
+    if ((intervalMs !== undefined || httpProbeIntervalMs === undefined) && !MONITORING_INTERVALS.some(value => value === intervalMs))
+      throw new PanelError('Выбери интервал мониторинга: 1, 2, 5, 10 или 30 секунд');
+    if (httpProbeIntervalMs !== undefined && !HTTP_PROBE_INTERVALS.some(value => value === httpProbeIntervalMs))
+      throw new PanelError('Выбери интервал HTTP-проверок: 10, 15, 20, 30 или 60 секунд');
+    this.db.transaction(() => {
+      if (intervalMs !== undefined) this.setMeta('monitoring_interval_ms', String(intervalMs));
+      if (httpProbeIntervalMs !== undefined) this.setMeta('http_probe_interval_ms', String(httpProbeIntervalMs));
+    })();
     return this.getMonitoringSettings();
   }
   getMenuScale(): MenuScale {

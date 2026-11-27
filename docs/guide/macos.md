@@ -8,7 +8,7 @@ open "data/Local Panel Menu.app"
 
 The companion shows a menu bar icon and reads the existing panel snapshot. It does not start the server, perform a second scan, control services, or send notifications. It follows the macOS language.
 
-The top half of the circle shows project CPU and the bottom half shows project RAM (RSS). By default, the outer arcs fill at 100% of one logical core and 1 GiB of RAM. In **Settings → Menu bar indicator**, choose a preset or enter your own value for each scale, then save. Above the chosen scale, the inner arc grows and the half turns green, yellow at 37.5%, or red at 75% of the corresponding Mac resource. Hover over the icon to see the chosen scales, exact load, and its share of the Mac's resources. A dash in the circle means the current load is unknown.
+The top half of the circle shows project CPU and the bottom half shows project RAM. By default, the outer arcs fill at 100% of one logical core and 1 GiB of RAM. In **Settings → Menu bar indicator**, choose a preset or enter your own value for each scale, then save. Above the chosen scale, the inner arc grows and the half turns green, yellow at 37.5%, or red at 75% of the corresponding Mac resource. Hover over the icon to see the chosen scales, exact load, and its share of the Mac's resources. A dash in the circle means the current load is unknown.
 
 ![Local Panel menu bar icon on light and dark macOS backgrounds](../public/showcase/menu-bar.png)
 

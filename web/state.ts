@@ -12,6 +12,7 @@ import {
   type ConfirmOptions,
   type NotificationReport,
   type MenuScale,
+  type MonitoringSettings,
   type Route,
   type View,
   type ApiOptions,
@@ -363,13 +364,17 @@ export function createPanel(): Panel {
     }
   }
 
-  async function changeMonitoringInterval(intervalMs: number) {
+  async function changeMonitoringSettings(changes: Partial<MonitoringSettings>) {
     if (monitoringPending()) return;
     setMonitoringPending(true);
     try {
-      const settings = await api('/api/monitoring', { method: 'PUT', body: { intervalMs } });
-      if (data.snapshot) setData('snapshot', 'intervalMs', settings.intervalMs);
-      notify(t("Интервал мониторинга сохранён для этого Mac."));
+      const settings = await api('/api/monitoring', { method: 'PUT', body: changes });
+      snapshotController?.abort();
+      snapshotController = null;
+      if (data.snapshot) setData('snapshot', settings);
+      notify(changes.httpProbeIntervalMs === undefined
+        ? t("Интервал мониторинга сохранён для этого Mac.")
+        : t("Интервал HTTP-проверок сохранён для этого Mac."));
     } catch (error) {
       notify(errorMessage(error), true);
       await refreshSnapshot();
@@ -532,7 +537,7 @@ export function createPanel(): Panel {
     notificationPending,
     changeNotifications,
     monitoringPending,
-    changeMonitoringInterval,
+    changeMonitoringSettings,
     changeMenuScale,
   };
 }

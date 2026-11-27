@@ -83,7 +83,7 @@ export function resourceMetrics(value: ResourceValue, snapshot: Snapshot | null 
     cpuColor: resourceColor(cpu, (host?.cpuCount ?? NaN) * 100),
     ramColor: resourceColor(ram, ((host?.memoryBytes ?? NaN) / 1024 ** 3) * 100),
     title: available
-      ? t("CPU: {0} ({1} всех CPU Mac). RAM: {2}, {3} памяти Mac по RSS. Внешнее кольцо: 100% = 1 ядро; внутреннее: 100% = 1 ГБ. Цвет: зелёный до 1 ядра / 1 ГБ (не более 12,5% Mac), жёлтый при 37,5%, красный при 75% ресурсов Mac. Общие страницы RSS могут учитываться повторно.", {"0": cpuText, "1": formatCpu(value.cpuPercent / (host?.cpuCount ?? NaN)), "2": ramText, "3": formatCpu((value.memoryBytes / (host?.memoryBytes ?? NaN)) * 100)})
+      ? t("CPU: {0} ({1} всех CPU Mac). RAM: {2}, {3} памяти Mac. Внешнее кольцо: 100% = 1 ядро; внутреннее: 100% = 1 ГБ. Цвет: зелёный до 1 ядра / 1 ГБ (не более 12,5% Mac), жёлтый при 37,5%, красный при 75% ресурсов Mac. Общие страницы RSS могут учитываться повторно.", {"0": cpuText, "1": formatCpu(value.cpuPercent / (host?.cpuCount ?? NaN)), "2": ramText, "3": formatCpu((value.memoryBytes / (host?.memoryBytes ?? NaN)) * 100)})
       : t("Нет текущих данных о нагрузке. Внешнее кольцо — CPU, внутреннее — RAM."),
   };
 }

@@ -4,15 +4,16 @@
 
 - Auto-configure monitoring for running components, then review suggested roles, HTTP checks, and worker heartbeats before saving.
 - Discover local Docker Compose services and see their state, health, and port ownership.
-- Choose a workspace folder at startup and set a persistent monitoring interval from 1 to 30 seconds.
+- Choose a workspace folder at startup and set separate intervals for resource sampling and HTTP checks across all projects.
 - Browse the web panel and macOS menu in eight languages, with keyboard-friendly menus and localized dates and numbers.
 - Read project CPU and RAM from a single menu bar icon with color-coded load and exact values on hover, and adjust both scales in Settings. The icon now redraws only when its display changes.
 - Explore five sample projects in the read-only demo, with searchable English and Russian documentation.
-- See builds and test runs separately from services, with CPU and memory split between main services and background processes.
+- See builds and test runs separately from services, with CPU and memory split between main services and background processes. PostgreSQL memory accounts for shared pages once.
 - Browse large version catalogs without slowing resource updates. Failed package checks no longer postpone a full CVE scan.
 - Keep navigation and the project list in view while scrolling. Open project health, monitoring, and history from the dashboard, and select a project in History to view its charts.
-- Hover over CPU and RAM segments to identify projects and AI tools, then select a segment for details. Compare token usage with the previous period, see the top models, and inspect daily usage on the calendar.
-- Find page titles and actions in consistent positions, and recognize the panel by its owl icon in the header and browser tab.
+- Hover over CPU and RAM segments to identify projects and AI tools, then select a segment for details. Compare token usage across periods, see top models, and explore the daily calendar with stable column widths during loading.
+- Navigate all seven sections with a consistent layout for titles, filters and actions. Open explanations where they apply and browse port details on narrow screens.
+- Navigate from a single row of text tabs, with AI next to Projects. Recognize the panel by its owl in the header and browser tab.
 
 ## 0.6.0 — 2026-11-13
 
