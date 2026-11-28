@@ -20,3 +20,8 @@ test.skipIf(process.platform !== 'darwin')('lsof preserves Cyrillic process name
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('command errors distinguish a deadline from an exit code', async () => {
+  await expect(runCommand(['/bin/sleep', '2'], [0], 30)).rejects.toThrow('sleep превысила время ожидания (30 мс)');
+  await expect(runCommand(['/usr/bin/false'])).rejects.toThrow('false завершилась с кодом 1');
+});
