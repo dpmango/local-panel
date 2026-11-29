@@ -25,6 +25,7 @@ export interface SecurityStatus {
   label: string;
 }
 export interface CatalogUsage {
+  canOpen: boolean;
   id: string;
   name: string;
   services?: Set<string>;
@@ -167,6 +168,7 @@ export function buildCatalog(
   fresh = !snapshot || isFreshSnapshot(snapshot, now)
 ): CatalogItem[] {
   if (!report) return [];
+  const visibleProjects = new Set(snapshot?.projects.filter(project => !project.hidden).map(project => project.id));
   const usage = new Map<string | null, Map<string, CatalogUsage & { services: Set<string> }>>();
   if (fresh)
     for (const project of report.projects)
@@ -182,7 +184,7 @@ export function buildCatalog(
         }
         let projectUsage = projects.get(project.projectId);
         if (!projectUsage) {
-          projectUsage = { id: project.projectId, name: project.name, services: new Set<string>() };
+          projectUsage = { id: project.projectId, name: project.name, canOpen: visibleProjects.has(project.projectId), services: new Set<string>() };
           projects.set(project.projectId, projectUsage);
         }
         projectUsage.services.add(
@@ -202,7 +204,7 @@ export function buildCatalog(
         ...p,
         key: `${project.projectId}:${p.id}`,
         project,
-        usage: [{ id: project.projectId, name: project.name }],
+        usage: [{ id: project.projectId, name: project.name, canOpen: visibleProjects.has(project.projectId) }],
         used: false,
       }))
     ),

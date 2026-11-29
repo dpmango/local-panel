@@ -110,19 +110,19 @@ test('PostgreSQL timestamps and explicit severity are preserved without guessing
   expect(logTimestamp('2026-11-12 16:44:50.443')).toBeNull();
   expect(parseLogLine('2026-11-12 16:44:50.443 MSK [12] LOG: failure counter reset').level).toBe('info');
   expect(parseLogLine('2026-11-12 16:44:50.443 MSK [12] db= app= PANIC: synthetic database interruption').level).toBe('error');
-  expect(parseLogLine('2026-11-12 16:44:50.443 MSK [12] db=outrich_work app= WARNING: collation version mismatch').level).toBe('warn');
+  expect(parseLogLine('2026-11-12 16:44:50.443 MSK [12] db=example_db app= WARNING: collation version mismatch').level).toBe('warn');
 });
 
 test('PostgreSQL details stay with their matching PID in unified and selected source logs', async () => {
   const source = await fixture();
   await writeFile(source.path, [
     '2026-11-12 16:44:50.443 MSK [12] ERROR: draft revisions are immutable',
-    '2026-11-12 16:44:50.443 MSK [13] db=outrich_work app= WARNING: collation version mismatch',
+    '2026-11-12 16:44:50.443 MSK [13] db=example_db app= WARNING: collation version mismatch',
     '2026-11-12 16:44:50.443 MSK [12] STATEMENT: UPDATE draft_revisions SET text=\'synthetic\'',
     "\t'2000-01-01T00:00:00Z' AS payload",
-    '2026-11-12 16:44:50.443 MSK [13] db=outrich_work app= HINT: refresh version',
+    '2026-11-12 16:44:50.443 MSK [13] db=example_db app= HINT: refresh version',
     "\tSELECT 'error' AS diagnostic_example",
-    '2026-11-12 16:44:50.444 MSK [12] db=outrich_work app=worker DETAIL: error_type is diagnostic data',
+    '2026-11-12 16:44:50.444 MSK [12] db=example_db app=worker DETAIL: error_type is diagnostic data',
   ].join('\n'));
   const service: any = { id: 'p:postgres', name: 'PostgreSQL', logs: [{ id: source.id, label: source.label }] };
   const result = await projectLogs({ id: 'p', services: [service] } as any, new Map([[source.id, source]]));

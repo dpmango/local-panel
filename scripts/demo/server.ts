@@ -12,10 +12,8 @@ const notification: NotificationReport = { available: false, enabled: false, las
 export async function demoHandler(dist = resolve(root, 'dist')) {
   const entry = Bun.file(resolve(dist, 'index.html'));
   if (!await entry.exists()) throw new Error('Build Local Panel first with bun run build.');
-  const banner = '<div class="demo-banner">Demo workspace · Sample data · Read only</div>';
-  const html = (await entry.text()).replace('<body>', `<body>${banner}`);
-  const css = (await Bun.file(resolve(root, 'public/style.css')).text()) +
-    '\n.demo-banner{padding:5px 16px;text-align:center;background:#29394e;color:#cdddf2;font-size:12px}';
+  const html = (await entry.text()).replace('<body>', '<body data-demo>');
+  const css = Bun.file(resolve(root, 'public/style.css'));
   const assets = new Map([
     ['/favicon.svg', Bun.file(resolve(root, 'public/favicon.svg'))],
     ['/app.js', Bun.file(resolve(dist, 'app.js'))],

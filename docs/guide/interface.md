@@ -2,12 +2,12 @@
 
 ## Navigation and Overview
 
-- The header opens **Overview**, **Projects**, **Ports**, **AI**, **History**, and **Versions & CVE**. The active section is underlined along the bottom edge.
+- The header opens **Overview**, **Projects**, **AI**, **Ports**, **History**, and **Versions & CVEs**. The active section is underlined along the bottom edge.
 - Connection status, system notifications, settings, and language are on the right.
 - The URL preserves the section, project, filters, log, and chart period.
 - Hidden tabs pause browser requests; server monitoring continues.
 
-Overview puts the CPU and RAM rankings side by side, with confirmed issues and CVEs beside them. Hover over a segment to find its project in both charts and rankings. Select the segment or the project name to open its processes. The Monitoring section below shows worker tasks, TCP listeners, and recent events.
+On wide screens, Overview shows CPU, RAM, and Versions & CVEs in the top row. Hover over a segment to find its project in both charts and rankings. Select the segment or the project name to open its processes. Worker tasks, TCP listeners, and recent events appear below. Expand the attention count in recent events to see current issues and open the affected project.
 
 Screenshots on this page use the [read-only demo workspace](./getting-started.md#try-the-demo).
 
@@ -69,11 +69,11 @@ Reads run about every 2 seconds while visible: up to 256 KiB per source, 1 MiB p
 
 Choose a project or all projects and 1/6/24 hours or 7/30 days. The project-actions filter shows up to 200 actions in the period, including deleted entries. Missing measurements remain gaps.
 
-![Six hours of Email Outreach resource history with an inspected CPU sample and a recent service event](../public/showcase/history.jpg)
+![Six hours of CPU and RAM history for Email Outreach, with project and service events](../public/showcase/history.jpg)
 
 ## Settings
 
-Use the panel settings to choose a monitoring interval and set the CPU and RAM scales for the menu bar indicator. In the project catalog, **Configure** opens the editor and **Project actions** opens the archive and deletion controls.
+The resource sampling and HTTP check intervals are above the project catalog. The CPU and RAM scales are beside the intervals under **Menu bar indicator**. Select **Save** after changing a scale. In **Projects**, **Configure** opens the editor and **Project actions** opens the archive and deletion controls.
 
 Configure projects, components, expected state, probes, logs, and activity sources. Paths stay inside the project; `.env*` is rejected.
 

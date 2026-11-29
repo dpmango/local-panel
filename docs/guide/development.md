@@ -16,8 +16,7 @@ See [API](./api.md) and [worker metrics](./worker-tasks.md).
 ## Develop and validate
 
 ```sh
-bun run typecheck
-bun test
+bun run verify
 bun run build
 ```
 
@@ -27,7 +26,7 @@ Keep API state reactive with `reconcile`, cancel hidden-section requests, reuse 
 
 ## Translation workflow
 
-App locales: `en`, `ru`, `zh-CN`, `de`, `es`, `fr`, `ja`, `pt-BR`. Update all web/system catalogs and preserve numbered placeholders. Names, paths, and log text stay unchanged.
+App locales: `en`, `de`, `fr`, `es`, `zh-CN`, `ja`, `ru`, `pt-BR`. Update all web/system catalogs and preserve numbered placeholders. Names, paths, and log text stay unchanged.
 
 ## Documentation
 

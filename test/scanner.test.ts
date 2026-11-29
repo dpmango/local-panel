@@ -355,7 +355,7 @@ test('PostgreSQL resident memory replaces RSS in its row and project total witho
   });
 });
 
-test('collector failures and recovery reach the history recorder', async () => {
+test('collector publishes enriched samples and records failures and recovery', async () => {
   const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
   const store = new URL('../src/store.ts', import.meta.url).pathname;
   const fixture = `
@@ -367,17 +367,26 @@ test('collector failures and recovery reach the history recorder', async () => {
       return { stdout: new Blob(['']).stream(), exited: Promise.resolve(0), kill() {} };
     };
     const store = new Store(':memory:');
-    const monitor = new Monitor([], async snapshot => { callbacks++; store.record(snapshot); });
+    let publishedEarly = false;
+    const monitor = new Monitor([], async snapshot => {
+      callbacks++;
+      if (!snapshot.error) {
+        await Promise.resolve();
+        publishedEarly ||= monitor.snapshot === snapshot;
+        monitor.setHttpProbeIntervalMs(30000);
+      }
+      store.record(snapshot);
+    });
     await monitor.scan(); const at = monitor.snapshot.scannedAt;
     fail = true; await monitor.scan(); const preserved = monitor.snapshot.scannedAt === at;
     fail = false; await monitor.scan();
-    console.log(JSON.stringify({ callbacks, preserved, kinds: store.history(undefined).events.map(e => e.kind).sort() }));
+    console.log(JSON.stringify({ callbacks, preserved, publishedEarly, interval: monitor.snapshot.httpProbeIntervalMs, kinds: store.history(undefined).events.map(e => e.kind).sort() }));
     await monitor.stop(); store.close();
   `;
   const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
   const output = await child.stdout.text(), error = await child.stderr.text();
   expect(await child.exited, error).toBe(0);
-  expect(JSON.parse(output)).toEqual({ callbacks: 3, preserved: true, kinds: ['monitor_error', 'monitor_recovered'] });
+  expect(JSON.parse(output)).toEqual({ callbacks: 3, preserved: true, publishedEarly: false, interval: 30000, kinds: ['monitor_error', 'monitor_recovered'] });
 });
 
 test('excludes work/tasks listeners, portless workers and saved discoveries without excluding sibling paths', async () => {

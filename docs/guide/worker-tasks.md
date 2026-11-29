@@ -1,6 +1,6 @@
 # Worker metrics
 
-Task metrics require a compatible runtime adapter. For example, a background worker in a sample project processes queued jobs and publishes a local snapshot. Finding a process does not expose its queue.
+Task metrics require a compatible runtime adapter. For example, a background worker in a sample project processes queued jobs and publishes a local snapshot. To enable queue metrics, create `data/worker-adapter.json` with the project ID and its user LaunchAgent, for example `{"projectId":"example-project","launchd":"org.example.worker"}`. The panel reads this local file at startup. When it is absent, process monitoring continues with queue metrics disabled.
 
 ## Reading the metrics
 

@@ -20,7 +20,7 @@ bun run build
 bun run start
 ```
 
-Open [127.0.0.1:8480](http://127.0.0.1:8480) and keep the server running. Start a development process under `~/projects` or set another workspace with `bun run start --projects-root "$HOME/code"`. Open the project's settings and select **Auto-configure monitoring** to fill in supported checks for running components. To open the optional menu bar app, run `open "data/Local Panel Menu.app"`.
+Open [127.0.0.1:8480](http://127.0.0.1:8480) and keep the server running. Start a development process under `~/projects` or set another workspace with `bun run start --projects-root "$HOME/code"`. In **Settings → Projects**, open **Configure** for the project and select **Auto-configure monitoring** to fill in supported checks for running components. To open the optional menu bar app, run `open "data/Local Panel Menu.app"`.
 
 Settings and history stay in a local SQLite database. Online version and CVE checks start enabled on a fresh database and send public package names and versions. You can disable them in **Versions & CVEs**. [Local data and network checks](docs/guide/software.md#network-and-privacy)
 

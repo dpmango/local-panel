@@ -28,7 +28,7 @@ test.skipIf(process.platform !== 'darwin')('native menu decodes the TS contract 
       plannedCount: 3, planned: [{ reason: 'model_capacity', count: 3, until: null }] },
   };
   const project: Project = {
-    id: 'active', name: 'Рабочий проект', path: '/Users/admin/projects/example', source: 'configured', temporary: false,
+    id: 'active', name: 'Рабочий проект', path: '/Users/example/projects/example', source: 'configured', temporary: false,
     stack: ['Bun'], status: 'running', cpuPercent: 230, memoryBytes: 1_500_000_000,
     issues: [{ id: 'active:worker:http', projectId: 'active', serviceId: 'active:worker', level: 'error', message: 'Тестовая проблема', since: now }],
     services: [{ id: 'active:worker', name: 'Worker', kind: 'worker', runtime: 'Python', status: 'running', pids: [123],

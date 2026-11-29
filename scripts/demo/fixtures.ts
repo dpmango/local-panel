@@ -209,6 +209,7 @@ function events(): PanelEvent[] {
   return [
     { id: 3, at: issue.since, projectId: issue.projectId, serviceId: issue.serviceId, kind: 'issue_open', level: 'warning', message: issue.message },
     { id: 2, at: date(started - 14 * minute), projectId: 'game-asset-pipeline', serviceId: 'game-asset-pipeline:render', kind: 'service_status', level: 'info', message: 'Texture Processor started' },
+    { id: 0, at: date(started - 20 * minute), projectId: 'email-outreach', serviceId: null, kind: 'project_configured', level: 'info', message: '«Email Outreach» (~/projects/email-outreach): добавлен в панель' },
     { id: 1, at: date(started - 22 * minute), projectId: 'email-outreach', serviceId: 'email-outreach:api', kind: 'service_status', level: 'info', message: 'Campaign API is responding again' },
   ];
 }
@@ -265,7 +266,11 @@ export function history(params: URLSearchParams, now = Date.now()): History {
   }
   return {
     since: historySince ?? null, from: date(from), to: date(now), bucketMs, series,
-    events: events().filter(event => (!projectId || event.projectId === projectId) && (!serviceId || event.serviceId === serviceId)),
+    events: events().filter(event => {
+      const at = Date.parse(event.at);
+      return at >= from && at <= now && (!projectId || event.projectId === projectId)
+        && (!serviceId || event.serviceId === serviceId) && (params.get('actions') !== '1' || event.kind.startsWith('project_'));
+    }),
   };
 }
 

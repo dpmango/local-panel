@@ -673,13 +673,16 @@ export class Monitor {
         if (!port.addresses.includes(l.address)) port.addresses.push(l.address);
         port.scope = scope(port.addresses);
       }
-      this.logFiles = logFiles;
       const aiTools = summarizeAiTools(processes, args);
       const chatgpt = aiTools.find(tool => tool.id === 'chatgpt')?.groups.map(group => ({
         ...group, id: group.id === 'core' ? 'codex' as const : group.id,
       })) ?? [];
-      this.snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, httpProbeIntervalMs: this.snapshot.httpProbeIntervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
-      if (this.onSnapshot) await this.onSnapshot(this.snapshot, configUsed);
+      const next: Snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, httpProbeIntervalMs: this.snapshot.httpProbeIntervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
+      if (this.onSnapshot) await this.onSnapshot(next, configUsed);
+      next.intervalMs = this.snapshot.intervalMs;
+      next.httpProbeIntervalMs = this.snapshot.httpProbeIntervalMs;
+      this.logFiles = logFiles;
+      this.snapshot = next;
     } catch (error) {
       this.snapshot = { ...this.snapshot, scanning: false, error: error instanceof Error ? error.message : 'Ошибка сбора состояния' };
       if (this.onSnapshot) { try { await this.onSnapshot(this.snapshot, configUsed); } catch {} }

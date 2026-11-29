@@ -30,6 +30,7 @@ test('history, software and ports restore their own parameters without carrying 
   expect(parseRoute(formatRoute(software))).toEqual(software);
   const ports = { ...routeDefaults, view: 'ports', portCategory: 'project', portQuery: '8480' };
   expect(parseRoute(formatRoute(ports))).toEqual(ports);
+  expect(formatRoute(parseRoute('#/settings?section=monitoring'))).toBe('#/settings');
   const ai = { ...routeDefaults, view: 'ai', usagePeriod: 'year' };
   expect(parseRoute(formatRoute(ai))).toEqual(ai);
   expect(formatRoute(ai)).toBe('#/ai?usage=year');

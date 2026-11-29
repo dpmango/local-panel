@@ -4,7 +4,7 @@ Describe the user-visible problem and the behavior after this change.
 
 ## Validation
 
-List relevant checks and results. Include screenshots for visual changes when useful.
+List the results of `bun run verify` and any builds you ran. For UI changes, use the read-only demo for screenshots. For docs changes, include the result of `bun run docs:build`.
 
 ## Limitations
 

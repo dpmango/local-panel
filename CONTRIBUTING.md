@@ -6,12 +6,11 @@ Read [AGENTS.md](AGENTS.md) for invariants and the [development guide](docs/guid
 
 ## Validate
 
-Use macOS, Bun, and Apple's Command Line Tools:
+Use macOS with Bun, Node.js 22.12 or later, and Apple's Command Line Tools.
 
 ```sh
 bun install
-bun run typecheck
-bun test
+bun run verify
 bun run build
 ```
 

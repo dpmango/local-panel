@@ -36,6 +36,5 @@ describe('interface languages', () => {
     expect(translate('en', 'Настроить {0}', { '0': '<img src=x> $& {1}' })).toBe('Configure <img src=x> $& {1}');
     expect(translateRendered('en', 'Проверь поле «Название проекта»')).toBe('Check field “Project name”');
     expect(translateRendered('en', 'A user-defined project name')).toBe('A user-defined project name');
-    expect(translate('ru', ' / время MSK')).toBe(' / местное время');
   });
 });

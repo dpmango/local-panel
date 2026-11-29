@@ -1,4 +1,7 @@
 {
+  "Команда {0} превысила время ожидания ({1} мс)": "O comando {0} excedeu o limite de {1} ms",
+  "Команда {0} остановлена сигналом {1}": "O comando {0} foi interrompido pelo sinal {1}",
+  "Команда {0} завершилась с кодом {1}": "O comando {0} terminou com o código {1}",
   " · В архиве": " · Arquivado",
   " · срок наступил": " · prazo atingido",
   " ГБ": " GB",

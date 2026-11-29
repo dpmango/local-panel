@@ -23,7 +23,7 @@ function snapshot(ids: string[] = [], flags: { hidden?: boolean; archived?: bool
   const issues: Issue[] = ids.map(id => ({ id: `example:worker:${id}`, projectId: 'example', serviceId: 'example:worker', level: 'error', message: `Воркер: ${id}`, since: new Date().toISOString() }));
   return {
     scannedAt: new Date().toISOString(), intervalMs: 5000, scanning: false, error: null, ports: [], issues,
-    projects: [{ id: 'example', name: 'Пример', path: '/Users/admin/projects/example', stack: [], source: 'configured', temporary: false, status: 'stopped', cpuPercent: 0, memoryBytes: 0, ...flags,
+    projects: [{ id: 'example', name: 'Пример', path: '/Users/example/projects/example', stack: [], source: 'configured', temporary: false, status: 'stopped', cpuPercent: 0, memoryBytes: 0, ...flags,
       services: [{ id: 'example:worker', name: 'Воркер', kind: 'worker', runtime: 'Bun', status: 'stopped', pids: [], endpoints: [], cpuPercent: 0, memoryBytes: 0, uptime: null, url: null, probe: null, logs: [], expected: flags.expected ?? 'running', issues }] }],
   };
 }
@@ -127,7 +127,7 @@ test('only critical CVEs notify, CVSS severity takes priority, and delayed criti
 });
 
 test('CVE project filters suppress hidden, archived, quiet and deleted projects without later backlog', async () => {
-  const config: ProjectConfig[] = ['active', 'hidden', 'archived', 'quiet'].map(id => ({ id, name: id, path: `/Users/admin/projects/${id}`, stack: [], services: [], hidden: id === 'hidden', archived: id === 'archived', quiet: id === 'quiet' }));
+  const config: ProjectConfig[] = ['active', 'hidden', 'archived', 'quiet'].map(id => ({ id, name: id, path: `/Users/example/projects/${id}`, stack: [], services: [], hidden: id === 'hidden', archived: id === 'archived', quiet: id === 'quiet' }));
   const { notifications, messages, store } = fixture(':memory:', { config, software: software() }); notifications.setEnabled(true);
   const projects = [...config, { id: 'deleted', name: 'deleted' }].map((p, index) => ({ projectId: p.id, name: p.name, facts: [], running: [], notes: [], packages: [vulnerable(`CVE-2026-1000${index + 1}`)] }));
   await notifications.observeSoftware(software([], projects));

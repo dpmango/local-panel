@@ -1,21 +1,42 @@
 # Changelog
 
+Dates below record local development. The first public GitHub release is pending.
+
 ## 0.7.0 — Unreleased
 
-- Auto-configure monitoring for running components, then review suggested roles, HTTP checks, and worker heartbeats before saving.
-- Discover local Docker Compose services and see their state, health, and port ownership.
-- Choose a workspace folder at startup and set separate intervals for resource sampling and HTTP checks across all projects.
-- Browse the web panel and macOS menu in eight languages, with keyboard-friendly menus and localized dates and numbers.
-- Read project CPU and RAM from a single menu bar icon with color-coded load and exact values on hover, and adjust both scales in Settings. The icon now redraws only when its display changes.
-- Explore five sample projects in the read-only demo, with searchable English and Russian documentation.
-- See builds and test runs separately from services, with CPU and memory split between main services and background processes. PostgreSQL memory accounts for shared pages once.
-- Browse large version catalogs without slowing resource updates. Failed package checks no longer postpone a full CVE scan.
-- Keep navigation and the project list in view while scrolling. Open project health, monitoring, and history from the dashboard, and select a project in History to view its charts.
-- Hover over CPU and RAM segments to identify projects and AI tools, then select a segment for details. Compare token usage across periods, see top models, and explore the daily calendar with stable column widths during loading.
-- Navigate all seven sections with a consistent layout for titles, filters and actions. Open explanations where they apply and browse port details on narrow screens.
-- Navigate from a single row of text tabs, with AI next to Projects. Recognize the panel by its owl in the header and browser tab.
+### 2026-11-29
+
+- Overview puts CPU, RAM, and CVEs in the top row. Expand the issue count in recent events to inspect affected projects.
+- Adjust monitoring intervals and menu bar CPU and RAM scales together above the project catalog.
+- The language menu starts with English, German, French, and Spanish. The demo banner follows the selected language.
+- Dashboard shortcuts clear unrelated filters. Demo history respects the selected period and event type.
+- The panel publishes project status, ordering, and log sources together. Collection errors now distinguish a timeout, an exit code, and a signal.
+
+### 2026-11-27
+
+- Set separate resource and HTTP check intervals across projects. PostgreSQL memory counts shared resident pages once.
+
+### 2026-11-23
+
+- Navigate all seven sections from one row of text tabs, with AI next to Projects. The owl identifies the panel in the header and browser tab.
+- Keep navigation and the project list in view while scrolling. Inspect project and AI resource shares, compare token usage across periods, and explore the daily calendar.
+- Adjust the CPU and RAM scales of the macOS menu indicator in Settings.
+
+### 2026-11-22
+
+- Preview automatic monitoring suggestions for running components, including roles, HTTP checks, and worker heartbeats. Discover Docker Compose services and their published ports.
+- Choose a workspace at startup. Monitor builds and test runs separately from services.
+- Use the web panel and macOS menu in eight languages.
+- Compare AI tools by resource and token usage. Check project CPU and RAM in the menu bar, which redraws only when its display changes.
+- Browse a large software catalog while resource updates continue. Failed package checks no longer postpone the full CVE scan.
 
 ## 0.6.0 — 2026-11-13
+
+### 2026-11-18
+
+- Explore the read-only demo with five fictional projects. The documentation site includes English and Russian guides, screenshots, and search. The README is available in English, Russian, and Simplified Chinese.
+
+### 2026-11-13
 
 - Start the macOS menu quietly at login and see resource levels, worker activity, and archived projects.
 - See background databases and their logs without counting their resource use twice.

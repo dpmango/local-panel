@@ -1,4 +1,5 @@
 {
+  "Демо · Пример данных · Только чтение": "Demonstração · Dados de exemplo · Somente leitura",
   "{0} от CPU Mac": "{0} da CPU do Mac",
   "{0} от RAM Mac": "{0} da RAM do Mac",
   "Сегменты показывают долю в нагрузке ИИ. Нажмите для деталей.": "Cada segmento mostra a parte de uma ferramenta. Selecione-o para ver detalhes.",
@@ -97,8 +98,6 @@
   " Последний снимок: {0}.": " Último retrato: {0}.",
   "Версии, обновления и уязвимости": "Versões, atualizações e vulnerabilidades",
   "Настройки проектов": "Configurações dos projetos",
-  " / время MSK": " / hora local",
-  "Данные остаются на этом Mac": "Seus dados ficam neste Mac",
   "Не удалось отобразить панель: ": "Não foi possível exibir o painel: ",
   "Обновить страницу": "Recarregar página",
   "Не удалось выполнить запрос.": "A solicitação falhou.",

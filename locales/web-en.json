@@ -1,4 +1,5 @@
 {
+  "Демо · Пример данных · Только чтение": "Demo workspace · Sample data · Read only",
   "{0} от CPU Mac": "{0} of Mac CPU",
   "{0} от RAM Mac": "{0} of Mac RAM",
   "Сегменты показывают долю в нагрузке ИИ. Нажмите для деталей.": "Each segment shows a tool’s share. Select it for details.",
@@ -97,8 +98,6 @@
   " Последний снимок: {0}.": " Last snapshot: {0}.",
   "Версии, обновления и уязвимости": "Versions, updates and vulnerabilities",
   "Настройки проектов": "Project settings",
-  " / время MSK": " / local time",
-  "Данные остаются на этом Mac": "Your data stays on this Mac",
   "Не удалось отобразить панель: ": "Could not display the panel: ",
   "Обновить страницу": "Reload page",
   "Не удалось выполнить запрос.": "Request failed.",

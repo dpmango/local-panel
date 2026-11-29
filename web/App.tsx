@@ -128,6 +128,9 @@ function Panel() {
   });
   return (
     <div class="app-shell">
+      <Show when={document.body.hasAttribute('data-demo')}>
+        <div class="demo-banner">{t("Демо · Пример данных · Только чтение")}</div>
+      </Show>
       <header class="topbar">
         <a class="brand" href="#/dashboard" aria-label={t("Local Panel — главная")}>
           <img src="/favicon.svg" alt="" width="25" height="25" onLoad={(event) => setBrandIcon(event.currentTarget)} />
@@ -263,10 +266,6 @@ function Panel() {
           <Settings panel={panel} />
         </section>
       </main>
-      <footer class="app-footer">
-        <span id="host-label">{location.host} {t(" / время MSK")}</span>
-        <span>{t("Данные остаются на этом Mac")}</span>
-      </footer>
       <Show when={panel.confirmation()} keyed>
         {(options) => <Confirmation panel={panel} options={options} />}
       </Show>

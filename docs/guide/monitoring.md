@@ -19,7 +19,7 @@ Existing roles and configured checks are preserved. An empty suggestion list mea
 | Visible log tail | Every 2 seconds |
 | Resource history | At most once per 30 seconds |
 
-Both intervals are saved in Settings and apply immediately. The HTTP interval applies to all project components with a configured check. A due HTTP check starts on the next resource scan without delaying it. File heartbeats follow the resource scan. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
+Both intervals are saved in **Settings**, above the project catalog, and apply immediately. The HTTP interval applies to all project components with a configured check. A due HTTP check starts on the next resource scan without delaying it. File heartbeats follow the resource scan. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
 
 ## Docker Compose
 

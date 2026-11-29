@@ -3,10 +3,14 @@ import { locales, resolveLocale, translate, translateRendered, translateEvent, t
 import type { Locale } from '../src/i18n.ts';
 
 export const supportedLocales: ReadonlyArray<{ value: Locale; label: string; flag: string }> = [
-  { value: 'en', label: 'English', flag: '🇬🇧' }, { value: 'ru', label: 'Русский', flag: '🇷🇺' },
-  { value: 'zh-CN', label: '简体中文', flag: '🇨🇳' }, { value: 'de', label: 'Deutsch', flag: '🇩🇪' },
-  { value: 'es', label: 'Español', flag: '🇪🇸' }, { value: 'fr', label: 'Français', flag: '🇫🇷' },
-  { value: 'ja', label: '日本語', flag: '🇯🇵' }, { value: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
+  { value: 'en', label: 'English', flag: '🇬🇧' },
+  { value: 'de', label: 'Deutsch', flag: '🇩🇪' },
+  { value: 'fr', label: 'Français', flag: '🇫🇷' },
+  { value: 'es', label: 'Español', flag: '🇪🇸' },
+  { value: 'zh-CN', label: '简体中文', flag: '🇨🇳' },
+  { value: 'ja', label: '日本語', flag: '🇯🇵' },
+  { value: 'ru', label: 'Русский', flag: '🇷🇺' },
+  { value: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
 ];
 
 export function initialLocale(languages: readonly string[], saved: string | null = null): Locale {

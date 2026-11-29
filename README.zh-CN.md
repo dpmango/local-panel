@@ -6,11 +6,13 @@ Local Panel 是一款 macOS 本地开发仪表盘。你可以查看哪个进程�
 
 [快速入门（英文）](docs/guide/getting-started.md) · [界面指南（英文）](docs/guide/interface.md) · [版本与 CVE（英文）](docs/guide/software.md) · [俄语文档](docs/ru/index.md)
 
+[Docker Compose 监控（英文）](docs/guide/monitoring.md#docker-compose)
+
 ## 快速启动
 
 需要 macOS、[Bun](https://bun.sh/)、[Node.js](https://nodejs.org/) 22.12 或更高版本，以及 Apple 命令行工具。可选的菜单栏应用需要 macOS 13 或更高版本。
 
-将仓库放在 `~/projects` 下，在仓库目录中运行：
+在仓库目录中运行：
 
 ```sh
 bun install
@@ -18,7 +20,7 @@ bun run build
 bun run start
 ```
 
-打开 [127.0.0.1:8480](http://127.0.0.1:8480)，并保持服务运行。在 `~/projects` 下启动一个开发进程，或在**设置**中手动添加项目。运行 `open "data/Local Panel Menu.app"` 即可打开菜单栏应用。
+打开 [127.0.0.1:8480](http://127.0.0.1:8480)，并保持服务运行。在 `~/projects` 下启动一个开发进程，也可运行 `bun run start --projects-root "$HOME/code"` 指定其他工作目录。在**设置 → 项目**中打开该项目的配置，然后点击**自动配置监控**，即可为运行中的组件查找可用的检查。运行 `open "data/Local Panel Menu.app"` 即可打开菜单栏应用。
 
 设置和历史记录保存在本机的 SQLite 数据库中。新数据库默认启用联网版本与 CVE 检查，查询时会发送公开软件包的名称和版本。可在**版本与 CVE**中关闭联网检查。[网络与隐私（英文）](docs/guide/software.md#network-and-privacy)
 
@@ -40,4 +42,4 @@ bun run start
 
 更多截图和操作说明见[端口、日志与历史记录（英文）](docs/guide/interface.md)和 [CVE 详情（英文）](docs/guide/software.md)。
 
-[参与贡献（英文）](CONTRIBUTING.md) · [更新日志（俄文）](CHANGELOG.md) · [安全报告（英文）](SECURITY.md) · [MIT 许可证](LICENSE)
+[参与贡献（英文）](CONTRIBUTING.md) · [更新日志（英文）](CHANGELOG.md) · [安全报告（英文）](SECURITY.md) · [MIT 许可证](LICENSE)

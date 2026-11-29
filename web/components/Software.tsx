@@ -1,4 +1,4 @@
-import { t } from "../i18n.ts";
+import { t, localeTag } from "../i18n.ts";
 import {
   For,
   Show,
@@ -95,7 +95,7 @@ function SecurityState(props: PackageItemProps) {
         <div class="software-risk-line">
           <span class="software-cvss">
             <Show when={status().cvss} fallback={t("CVSS: нет данных")}>
-              {(cvss) => t("Макс. CVSS {0}/10", {"0": cvss().score.toFixed(1)})}
+              {t("Макс. CVSS {0}/10", {"0": status().cvss?.score.toLocaleString(localeTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })})}
             </Show>
           </span>
           <span class={`software-severity software-severity-${status().severity}`}>
@@ -114,13 +114,15 @@ function SecurityState(props: PackageItemProps) {
 
 function ProjectLink(props: { project: CatalogUsage; onProject: (id: string) => void }) {
   return (
-    <button
-      type="button"
-      class="software-project-link"
-      onClick={() => props.onProject(props.project.id)}
-    >
-      {props.project.name}
-    </button>
+    <Show when={props.project.canOpen} fallback={<span>{props.project.name}</span>}>
+      <button
+        type="button"
+        class="software-project-link"
+        onClick={() => props.onProject(props.project.id)}
+      >
+        {props.project.name}
+      </button>
+    </Show>
   );
 }
 
@@ -694,7 +696,7 @@ export function Software(props: PanelProps) {
         <button
           type="button"
           class="button button-outline"
-          disabled={!panel.software() || panel.software()?.checking || pending()}
+          disabled={!panel.sessionReady() || !panel.software() || panel.software()?.checking || pending()}
           onClick={() => mutate('/api/software/refresh', 'POST', {})}
         >
           <Icon name="refresh" />
@@ -768,10 +770,13 @@ export function Software(props: PanelProps) {
               <input
                 type="checkbox"
                 checked={panel.software()?.networkEnabled}
-                disabled={pending()}
-                onChange={(event) =>
-                  mutate('/api/software/network', 'PUT', { enabled: event.currentTarget.checked })
-                }
+                disabled={!panel.sessionReady() || !panel.software() || pending()}
+                onChange={async event => {
+                  const input = event.currentTarget;
+                  const enabled = input.checked;
+                  input.checked = Boolean(panel.software()?.networkEnabled);
+                  await mutate('/api/software/network', 'PUT', { enabled });
+                }}
               />
               <span>{t("Проверять обновления и CVE раз в сутки")}</span>
             </label>

@@ -125,8 +125,8 @@ function Field(props: FieldProps) {
 }
 
 const menuScaleFields = [
-  { key: 'cpuPercent', name: 'CPU', unit: '%', label: "Полная шкала CPU, %", presets: [50, 100, 200, 400] },
-  { key: 'memoryGiB', name: 'RAM', unit: 'ГиБ', label: "Полная шкала RAM, ГиБ", presets: [0.5, 1, 2, 4, 8] },
+  { key: 'cpuPercent', name: 'CPU', label: "Полная шкала CPU, %", presets: [50, 100, 200, 400] },
+  { key: 'memoryGiB', name: 'RAM', label: "Полная шкала RAM, ГиБ", presets: [0.5, 1, 2, 4, 8] },
 ] as const;
 
 type ScaleField = (typeof menuScaleFields)[number];
@@ -145,11 +145,15 @@ function MenuScaleSettings({ panel }: PanelProps) {
   const saved = () => panel.snapshot()?.menuScale ?? DEFAULT_MENU_SCALE;
   const [draft, setDraft] = createSignal<Partial<Record<keyof MenuScale, ScaleDraft>>>({});
   const [pending, setPending] = createSignal(false);
-  const hasSavedPreset = (field: ScaleField) => (field.presets as readonly number[]).includes(saved()[field.key]);
-  const choice = (field: ScaleField) => draft()[field.key]?.choice ?? (hasSavedPreset(field) ? String(saved()[field.key]) : 'custom');
+  function scaleOptions(field: ScaleField) {
+    const presets: readonly number[] = field.presets;
+    const value = saved()[field.key];
+    return presets.includes(value) ? presets : [...presets, value].sort((a, b) => a - b);
+  }
+  const choice = (field: ScaleField) => draft()[field.key]?.choice ?? String(saved()[field.key]);
   function customText(field: ScaleField) {
     const preset = choice(field);
-    const initial = hasSavedPreset(field) && preset !== 'custom' ? Number(preset) : saved()[field.key];
+    const initial = preset !== 'custom' ? Number(preset) : saved()[field.key];
     return draft()[field.key]?.text ?? initial.toLocaleString(localeTag(), { useGrouping: false, maximumSignificantDigits: 17 });
   }
   const scale = createMemo(() => {
@@ -165,7 +169,7 @@ function MenuScaleSettings({ panel }: PanelProps) {
   const canSave = () => ready() && !pending() && valid() && changed();
 
   function choose(field: ScaleField, next: string) {
-    const text = next === 'custom' || !hasSavedPreset(field) ? customText(field) : draft()[field.key]?.text;
+    const text = next === 'custom' ? customText(field) : draft()[field.key]?.text;
     setDraft(previous => ({ ...previous, [field.key]: { choice: next, text } }));
   }
 
@@ -174,11 +178,7 @@ function MenuScaleSettings({ panel }: PanelProps) {
     if (!canSave()) return;
     setPending(true);
     try {
-      if (await panel.changeMenuScale(scale())) {
-        setDraft(Object.fromEntries(menuScaleFields
-          .filter(field => choice(field) === 'custom' && hasSavedPreset(field))
-          .map(field => [field.key, { choice: 'custom' }])));
-      }
+      if (await panel.changeMenuScale(scale())) setDraft({});
     } finally {
       setPending(false);
     }
@@ -186,19 +186,16 @@ function MenuScaleSettings({ panel }: PanelProps) {
 
   return (
     <article class="settings-card menu-scale-settings">
-      <header class="heading-title">
-        <h2 id="menu-scale-title">{t("Индикатор в строке меню")}</h2>
-        <InfoTip topic={t("Индикатор в строке меню")}>
-          <p>{t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}</p>
-        </InfoTip>
-      </header>
-      <form aria-labelledby="menu-scale-title" aria-busy={pending()} onSubmit={save}>
+      <h2 id="menu-scale-title" title={t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}>
+        {t("Индикатор в строке меню")}
+      </h2>
+      <form aria-labelledby="menu-scale-title" aria-description={t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")} aria-busy={pending()} onSubmit={save}>
         <div class="menu-scale-fields">
           <For each={menuScaleFields}>
             {field => (
               <div class="settings-scale-row">
                 <span class="settings-scale-label">
-                  {field.name} <span class="settings-unit">{t(field.unit)}</span>
+                  {field.name}
                 </span>
                 <div class="settings-scale-controls">
                   <SelectControl
@@ -207,8 +204,8 @@ function MenuScaleSettings({ panel }: PanelProps) {
                     disabled={!ready() || pending()}
                     onChange={next => choose(field, next)}
                     options={[
-                      ...field.presets.map(preset => {
-                        const formatted = preset.toLocaleString(localeTag());
+                      ...scaleOptions(field).map(preset => {
+                        const formatted = preset.toLocaleString(localeTag(), { maximumSignificantDigits: 17 });
                         return { value: String(preset), label: field.key === 'cpuPercent' ? `${formatted}%` : t("{0} ГиБ", { 0: formatted }) };
                       }),
                       { value: 'custom', label: t("Своё значение") },
@@ -219,7 +216,7 @@ function MenuScaleSettings({ panel }: PanelProps) {
                       <input
                         type="text" inputmode="decimal" autocomplete="off"
                         value={customText(field)}
-                        readonly={pending()} aria-label={t(field.label)}
+                        readonly={pending()} aria-label={t(field.label)} title={t(field.label)}
                         aria-invalid={!validScale(scale()[field.key])}
                         aria-describedby={!validScale(scale()[field.key]) ? `menu-scale-${field.key}-error` : undefined}
                         onInput={event => {
@@ -237,14 +234,14 @@ function MenuScaleSettings({ panel }: PanelProps) {
             )}
           </For>
         </div>
-        <div class="menu-scale-footer">
-          <Show when={changed()}>
+        <Show when={changed() || pending()}>
+          <div class="menu-scale-footer" role="status">
             <span class="menu-scale-status">{t("Изменения не сохранены")}</span>
-          </Show>
-          <button type="submit" class="button" classList={{ 'button-primary': canSave(), 'button-link': !canSave() }} aria-disabled={!canSave()}>
-            {t("Сохранить")}
-          </button>
-        </div>
+            <button type="submit" class="button" classList={{ 'button-primary': canSave(), 'button-link': !canSave() }} aria-disabled={!canSave()}>
+              {t("Сохранить")}
+            </button>
+          </div>
+        </Show>
       </form>
     </article>
   );
@@ -268,48 +265,46 @@ function MonitoringSettings({ panel }: PanelProps) {
     },
   ] as const;
   return (
-    <article class="settings-card settings-monitoring">
-      <For each={groups}>{group => {
-        const labelId = `monitoring-${group.field}-label`;
-        const current = () => panel.snapshot()?.[group.field] ?? group.fallback;
-        return (
-          <div class="settings-monitoring-field">
-            <div class="heading-title">
-              <h2 id={labelId}>{t(group.title)}</h2>
-              <InfoTip topic={t(group.title)}><p>{t(group.hint)}</p></InfoTip>
-            </div>
-            <fieldset
-              class="settings-fieldset"
-              aria-labelledby={labelId}
-              aria-busy={panel.monitoringPending()}
-              disabled={!panel.sessionReady() || !panel.snapshot()}
-              onKeyDown={event => {
-                if (panel.monitoringPending() && (event.key.startsWith('Arrow') || event.key === ' ')) event.preventDefault();
-              }}
-            >
-              <div class="settings-options segmented-control">
-                <For each={group.options}>{option => (
-                  <label class="settings-option">
-                    <input
-                      type="radio" name={group.field} value={option.value}
-                      checked={current() === option.value}
-                      onClick={event => { if (panel.monitoringPending()) event.preventDefault(); }}
-                      onChange={async event => {
-                        const fieldset = event.currentTarget.closest('fieldset');
-                        await panel.changeMonitoringSettings(option.changes);
-                        const selected = fieldset?.querySelector<HTMLInputElement>(`input[value="${current()}"]`);
-                        if (selected) selected.checked = true;
-                      }}
-                    />
-                    <span>{t("{0} с", { 0: option.value / 1000 })}</span>
-                  </label>
-                )}</For>
-              </div>
-            </fieldset>
+    <For each={groups}>{group => {
+      const labelId = `monitoring-${group.field}-label`;
+      const current = () => panel.snapshot()?.[group.field] ?? group.fallback;
+      return (
+        <article class="settings-card settings-monitoring">
+          <div class="heading-title">
+            <h2 id={labelId}>{t(group.title)}</h2>
+            <InfoTip topic={t(group.title)}><p>{t(group.hint)}</p></InfoTip>
           </div>
-        );
-      }}</For>
-    </article>
+          <fieldset
+            class="settings-fieldset"
+            aria-labelledby={labelId}
+            aria-busy={panel.monitoringPending()}
+            disabled={!panel.sessionReady() || !panel.snapshot()}
+            onKeyDown={event => {
+              if (panel.monitoringPending() && (event.key.startsWith('Arrow') || event.key === ' ')) event.preventDefault();
+            }}
+          >
+            <div class="settings-options segmented-control">
+              <For each={group.options}>{option => (
+                <label class="settings-option">
+                  <input
+                    type="radio" name={group.field} value={option.value}
+                    checked={current() === option.value}
+                    onClick={event => { if (panel.monitoringPending()) event.preventDefault(); }}
+                    onChange={async event => {
+                      const fieldset = event.currentTarget.closest('fieldset');
+                      await panel.changeMonitoringSettings(option.changes);
+                      const selected = fieldset?.querySelector<HTMLInputElement>(`input[value="${current()}"]`);
+                      if (selected) selected.checked = true;
+                    }}
+                  />
+                  <span>{t("{0} с", { 0: option.value / 1000 })}</span>
+                </label>
+              )}</For>
+            </div>
+          </fieldset>
+        </article>
+      );
+    }}</For>
   );
 }
 
