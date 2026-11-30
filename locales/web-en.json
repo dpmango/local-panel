@@ -1,4 +1,5 @@
 {
+  "Сверху CPU: {0}. Снизу RAM: {1}.": "Top arc, CPU: {0}. Bottom arc, RAM: {1}.",
   "Демо · Пример данных · Только чтение": "Demo workspace · Sample data · Read only",
   "{0} от CPU Mac": "{0} of Mac CPU",
   "{0} от RAM Mac": "{0} of Mac RAM",

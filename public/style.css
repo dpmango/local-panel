@@ -293,6 +293,8 @@
 .settings-option input:disabled { cursor: default; }
 .settings-fieldset[aria-busy=true] .settings-options { opacity: .7; }
 .settings-fieldset[aria-busy=true] .settings-option input { cursor: progress; }
+.menu-indicator-preview { width: 26px; height: 26px; flex: none; color: var(--ink); }
+.menu-preview-track { stroke: var(--muted); opacity: .46; }
 .menu-scale-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .menu-scale-custom { flex: 0 1 86px; max-width: 100%; }
 .menu-scale-custom input { background: var(--bg); }

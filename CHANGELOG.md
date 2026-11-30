@@ -4,6 +4,10 @@ Dates below record local development. The first public GitHub release is pending
 
 ## 0.7.0 — Unreleased
 
+### 2026-12-01
+
+- Preview the menu bar indicator against current project load while adjusting CPU and RAM scales in Settings.
+
 ### 2026-11-29
 
 - Overview puts CPU, RAM, and CVEs in the top row. Expand the issue count in recent events to inspect affected projects.

@@ -73,7 +73,7 @@ Choose a project or all projects and 1/6/24 hours or 7/30 days. The project-acti
 
 ## Settings
 
-The resource sampling and HTTP check intervals are above the project catalog. The CPU and RAM scales are beside the intervals under **Menu bar indicator**. Select **Save** after changing a scale. In **Projects**, **Configure** opens the editor and **Project actions** opens the archive and deletion controls.
+The resource sampling and HTTP check intervals are above the project catalog. The CPU and RAM scales are beside the intervals under **Menu bar indicator**. The preview shows live project CPU on the upper arc and RAM on the lower arc. Try a scale to preview it, then select **Save** to apply it to the macOS menu. In **Projects**, **Configure** opens the editor and **Project actions** opens the archive and deletion controls.
 
 Configure projects, components, expected state, probes, logs, and activity sources. Paths stay inside the project; `.env*` is rejected.
 

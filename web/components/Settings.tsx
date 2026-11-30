@@ -5,6 +5,7 @@ import type { Accessor, JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { Icon, InfoTip, PageHeading } from './ui.tsx';
+import { MenuIndicatorPreview } from './MenuIndicatorPreview.tsx';
 import { SelectControl } from './SelectControl.tsx';
 import type { MenuScale, PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
 import type { SetupRole, SetupSuggestion } from '../../src/types.ts';
@@ -186,9 +187,10 @@ function MenuScaleSettings({ panel }: PanelProps) {
 
   return (
     <article class="settings-card menu-scale-settings">
-      <h2 id="menu-scale-title" title={t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")}>
-        {t("Индикатор в строке меню")}
-      </h2>
+      <MenuIndicatorPreview panel={panel} scale={{
+        cpuPercent: validScale(scale().cpuPercent) ? scale().cpuPercent : saved().cpuPercent,
+        memoryGiB: validScale(scale().memoryGiB) ? scale().memoryGiB : saved().memoryGiB,
+      }} />
       <form aria-labelledby="menu-scale-title" aria-description={t("Задайте нагрузку, при которой внешняя дуга заполнится целиком.")} aria-busy={pending()} onSubmit={save}>
         <div class="menu-scale-fields">
           <For each={menuScaleFields}>
