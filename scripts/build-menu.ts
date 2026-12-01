@@ -7,7 +7,12 @@ import { runCommand } from '../src/system.ts'
 if (process.platform !== 'darwin') process.exit(0)
 
 const root = resolve(import.meta.dir, '..')
-await runCommand([process.execPath, join(root, 'scripts', 'build-notifications.ts')], [0], 120_000)
+await runCommand(
+  [process.execPath, join(root, 'scripts', 'build-notifications.ts')],
+  [0],
+  120_000,
+  'inherit',
+)
 const app = join(root, 'data', 'Local Panel Menu.app')
 const sources = [
   'menu-models.swift',
@@ -76,6 +81,7 @@ try {
     ],
     [0],
     120_000,
+    'inherit',
   )
   await writeFile(join(staging, 'Contents', 'Resources', 'source.sha256'), digest)
   await runCommand([
