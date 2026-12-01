@@ -6,12 +6,12 @@ In the [demo workspace](./getting-started.md#try-the-demo), **Running runtimes w
 
 ## Catalog and evidence
 
-| Source | What it proves |
-| --- | --- |
-| Fresh process and executable | Current runtime use |
-| Local installation | A version exists on this Mac |
-| Lockfile | Dependency resolution, not installation |
-| CI/deployment file | Configuration on disk, not a remote runtime |
+| Source                       | What it proves                              |
+| ---------------------------- | ------------------------------------------- |
+| Fresh process and executable | Current runtime use                         |
+| Local installation           | A version exists on this Mac                |
+| Lockfile                     | Dependency resolution, not installation     |
+| CI/deployment file           | Configuration on disk, not a remote runtime |
 
 The panel reads metadata without installing packages or executing project code. Select a package for sources, paths, dates, severity, and fixes. Current-branch updates and new branches are separate.
 
@@ -29,10 +29,10 @@ Private/unconfirmed dependencies are skipped. Code, paths, config, secrets, and 
 
 ## Schedule and coverage
 
-| Check | Schedule |
-| --- | --- |
-| Local inventory | About every 5 minutes |
-| Online updates/CVE | Daily, or explicit refresh |
+| Check                       | Schedule                                                    |
+| --------------------------- | ----------------------------------------------------------- |
+| Local inventory             | About every 5 minutes                                       |
+| Online updates/CVE          | Daily, or explicit refresh                                  |
 | Incomplete/stale indication | Errors, unsupported sources, or results older than 48 hours |
 
 Incomplete package checks retry during local inventory runs without postponing the next full daily check. The full-check timestamp survives panel restarts; individual packages keep their own result timestamps.

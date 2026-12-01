@@ -3,10 +3,7 @@
     "id": "example-app",
     "name": "Example App",
     "path": "/Users/your-name/projects/example-app",
-    "stack": [
-      "Bun",
-      "TypeScript"
-    ],
+    "stack": ["Bun", "TypeScript"],
     "services": [
       {
         "id": "web",
@@ -18,9 +15,7 @@
         "probe": "http://127.0.0.1:3000/health",
         "expected": "manual",
         "control": false,
-        "logs": [
-          "logs/app.log"
-        ]
+        "logs": ["logs/app.log"]
       }
     ]
   }

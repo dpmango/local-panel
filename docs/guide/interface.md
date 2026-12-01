@@ -38,22 +38,22 @@ Start with Email Outreach in the demo. Its web app, API, worker, and databases c
 
 ![Email Outreach with the five-project sidebar, CPU and RAM charts, runtime versions, and service checks](../public/showcase/projects.jpg)
 
-| Filter | Includes |
-| --- | --- |
-| Active | Non-archived projects with a component PID |
-| All | Active and stopped non-archived projects |
-| Archive | Archived projects |
+| Filter  | Includes                                   |
+| ------- | ------------------------------------------ |
+| Active  | Non-archived projects with a component PID |
+| All     | Active and stopped non-archived projects   |
+| Archive | Archived projects                          |
 
 Archive preserves settings and history without stopping processes. Hidden projects remain in Settings. Drag rows or use `Alt+↑/↓` to reorder.
 
-| State | Evidence |
-| --- | --- |
-| HTTP responding | Configured probe responded |
-| Port open | Listener found; no HTTP probe configured |
-| Process running | Background process found |
-| Stopped | Matching process absent |
-| HTTP unavailable | Process exists; probe failed |
-| Unknown | Collection could not establish state |
+| State            | Evidence                                 |
+| ---------------- | ---------------------------------------- |
+| HTTP responding  | Configured probe responded               |
+| Port open        | Listener found; no HTTP probe configured |
+| Process running  | Background process found                 |
+| Stopped          | Matching process absent                  |
+| HTTP unavailable | Process exists; probe failed             |
+| Unknown          | Collection could not establish state     |
 
 ## Ports
 

@@ -1,9 +1,10 @@
-'use client';
+'use client'
 
-import type { ReactNode } from 'react';
-import { RootProvider } from 'fumadocs-ui/provider/next';
-import { useRouter } from 'next/navigation';
-import SearchDialog from './search';
+import type { ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { RootProvider } from 'fumadocs-ui/provider/next'
+
+import SearchDialog from './search'
 
 const ru = {
   'Search(search trigger)': 'Поиск',
@@ -12,7 +13,8 @@ const ru = {
   'Close Search(search dialog)(aria-label)': 'Закрыть поиск',
   'No results found(search dialog)': 'Ничего не найдено',
   'Search failed(search dialog)': 'Не удалось выполнить поиск',
-  'Search failed, showing results for {query}(search dialog)': 'Ошибка поиска, показаны результаты для {query}',
+  'Search failed, showing results for {query}(search dialog)':
+    'Ошибка поиска, показаны результаты для {query}',
   'On this page(table of contents)': 'На этой странице',
   'No Headings(table of contents)': 'Нет заголовков',
   'Choose a language(language switcher)': 'Выбрать язык',
@@ -31,13 +33,34 @@ const ru = {
   'Copy Anchor Link(heading anchor)(aria-label)': 'Скопировать ссылку на раздел',
   'Copied Anchor Link(heading anchor)(aria-label)': 'Ссылка скопирована',
   'Skip to Content(skip link)': 'Перейти к содержимому',
-};
+}
 
-export function Provider({ locale, alternate, children }: { locale: 'en' | 'ru'; alternate: string; children: ReactNode }) {
-  const router = useRouter();
-  return <RootProvider
-    i18n={{ locale, locales: [{ locale: 'en', name: 'English' }, { locale: 'ru', name: 'Русский' }],
-      onLocaleChange: value => { if (value !== locale) router.push(alternate); }, translations: locale === 'ru' ? ru : undefined }}
-    search={{ SearchDialog }}
-  >{children}</RootProvider>;
+export function Provider({
+  locale,
+  alternate,
+  children,
+}: {
+  locale: 'en' | 'ru'
+  alternate: string
+  children: ReactNode
+}) {
+  const router = useRouter()
+  return (
+    <RootProvider
+      i18n={{
+        locale,
+        locales: [
+          { locale: 'en', name: 'English' },
+          { locale: 'ru', name: 'Русский' },
+        ],
+        onLocaleChange: (value) => {
+          if (value !== locale) router.push(alternate)
+        },
+        translations: locale === 'ru' ? ru : undefined,
+      }}
+      search={{ SearchDialog }}
+    >
+      {children}
+    </RootProvider>
+  )
 }

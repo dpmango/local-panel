@@ -1,18 +1,21 @@
-import type { Root } from 'fumadocs-core/page-tree';
-import { source } from './source';
-import { pageGroups, type Locale } from './pages';
-export { alternatePage } from './pages';
+import type { Root } from 'fumadocs-core/page-tree'
+
+import { pageGroups, type Locale } from './pages'
+import { source } from './source'
+
+export { alternatePage } from './pages'
 
 export function navigation(locale: Locale): Root {
-  const pages = (paths: string[]) => paths.map(path => {
-    const page = source.getPage(path.split('/'))!;
-    return { type: 'page' as const, name: page.data.title, url: page.url };
-  });
+  const pages = (paths: string[]) =>
+    paths.map((path) => {
+      const page = source.getPage(path.split('/'))!
+      return { type: 'page' as const, name: page.data.title, url: page.url }
+    })
   return {
     name: 'Local Panel',
-    children: pageGroups.flatMap(group => [
+    children: pageGroups.flatMap((group) => [
       { type: 'separator' as const, name: group.title[locale] },
-      ...pages(group.pages.map(page => page[locale])),
+      ...pages(group.pages.map((page) => page[locale])),
     ]),
-  };
+  }
 }

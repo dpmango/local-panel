@@ -4,16 +4,16 @@ Task metrics require a compatible runtime adapter. For example, a background wor
 
 ## Reading the metrics
 
-| Field | Meaning |
-| --- | --- |
-| In progress | Current attempts, including planned pauses; not a process count |
-| Ready | Jobs without known blockers |
+| Field                  | Meaning                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| In progress            | Current attempts, including planned pauses; not a process count                  |
+| Ready                  | Jobs without known blockers                                                      |
 | Waiting for conditions | Scheduled or limited jobs; a group deadline does not promise simultaneous starts |
-| Kind, ID, attempt | Job identity for matching logs |
-| Attempt duration | Age of the current attempt, not process uptime |
-| Last progress | Confirmed handler step; heartbeat and lease renewal do not count |
-| Planned pause | Reason and deadline inside an active attempt |
-| Oldest ready | Estimated wait since readiness was first observed |
+| Kind, ID, attempt      | Job identity for matching logs                                                   |
+| Attempt duration       | Age of the current attempt, not process uptime                                   |
+| Last progress          | Confirmed handler step; heartbeat and lease renewal do not count                 |
+| Planned pause          | Reason and deadline inside an active attempt                                     |
+| Oldest ready           | Estimated wait since readiness was first observed                                |
 
 Example: **0 active, 0 ready, 32 waiting until 10:00** can be normal scheduling. A growing ready queue without progress is a reason to inspect the component log.
 

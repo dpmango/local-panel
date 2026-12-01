@@ -1,0 +1,5 @@
+.claude/
+.codex/
+.agents/
+docs/.vitepress/
+bun.lock

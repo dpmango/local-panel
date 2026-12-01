@@ -2,19 +2,19 @@
 
 Local JSON API for observing projects and managing explicitly enabled services. Mutations require same-origin and a session CSRF token.
 
-| Task | Route |
-| --- | --- |
-| Session and snapshot | `GET /api/session`, `GET /api/snapshot` |
-| Project catalog | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
-| Monitoring suggestions | `POST /api/projects/setup` with `{ projectId }` |
-| History and logs | `GET /api/history`, `GET /api/logs` |
-| Monitoring interval | `GET/PUT /api/monitoring` |
-| Menu bar scales | `menuScale` in the snapshot, `PUT /api/menu-scale` |
-| Service control | `POST /api/control` |
-| Tokens and cost | `GET /api/ai-usage` |
-| Versions and CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
-| Notifications | `GET/PUT /api/notifications`, `POST /api/notifications/test` |
-| Panel health | `GET /health` |
+| Task                   | Route                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| Session and snapshot   | `GET /api/session`, `GET /api/snapshot`                                        |
+| Project catalog        | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
+| Monitoring suggestions | `POST /api/projects/setup` with `{ projectId }`                                |
+| History and logs       | `GET /api/history`, `GET /api/logs`                                            |
+| Monitoring interval    | `GET/PUT /api/monitoring`                                                      |
+| Menu bar scales        | `menuScale` in the snapshot, `PUT /api/menu-scale`                             |
+| Service control        | `POST /api/control`                                                            |
+| Tokens and cost        | `GET /api/ai-usage`                                                            |
+| Versions and CVE       | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
+| Notifications          | `GET/PUT /api/notifications`, `POST /api/notifications/test`                   |
+| Panel health           | `GET /health`                                                                  |
 
 ## Overview
 
@@ -78,19 +78,19 @@ Mutations require JSON up to 64 KiB and `X-Panel-Token`. A revision/operation co
 
 `GET /api/session` returns `{ csrfToken, version }`. POST/PUT/DELETE require the current panel Origin and `Content-Type: application/json`.
 
-| Route | Request and behavior |
-| --- | --- |
-| `GET /api/projects` | `Registry { revision, projects, projectOrder }`; SQLite is authoritative after the initial seed |
-| `PUT /api/projects` | `{ revision, project }`; create/update configuration without executing service commands. Optional `createOnly: true` rejects an existing ID. A stale revision returns 409 with `code: "revision_conflict"` |
-| `PUT /api/projects/order` | `{ revision, projectOrder }`; every catalog ID exactly once, including hidden entries |
-| `DELETE /api/projects/:id` | `{ revision }`; removes a panel entry, not files; a running process can be rediscovered |
-| `GET /api/history` | Optional `project`, `service`, `actions=1`; `hours` is 1, 6, 24, 168, or 720; `service` requires `project` |
-| `GET /api/logs` | Project stream or registered `source`, with optional `lines`; never an arbitrary path |
-| `POST /api/control` | `{ projectId, serviceId, action, operationId, expectedLabel }`; action is start/stop/restart |
-| `GET/PUT /api/monitoring` | `{ intervalMs, httpProbeIntervalMs }`. PUT accepts either or both. Resource options are 1000/2000/5000/10000/30000 (default 5000). HTTP options are 10000/15000/20000/30000/60000 (default 20000), the minimum per component across all projects. Invalid values return 400. |
-| `PUT /api/menu-scale` | `{ cpuPercent, memoryGiB }`; both must be finite numbers greater than zero. Defaults are 100 and 1. Returns the saved pair, which appears as `menuScale` in the next snapshot. |
-| `GET/PUT /api/notifications` | `{ enabled, available, lastSubmittedAt, error }`; PUT accepts `{ enabled }` |
-| `POST /api/notifications/test` | Fixed notification; 409 when disabled/cancelled, 503 on delivery-command error |
+| Route                          | Request and behavior                                                                                                                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects`            | `Registry { revision, projects, projectOrder }`; SQLite is authoritative after the initial seed                                                                                                                                                                              |
+| `PUT /api/projects`            | `{ revision, project }`; create/update configuration without executing service commands. Optional `createOnly: true` rejects an existing ID. A stale revision returns 409 with `code: "revision_conflict"`                                                                   |
+| `PUT /api/projects/order`      | `{ revision, projectOrder }`; every catalog ID exactly once, including hidden entries                                                                                                                                                                                        |
+| `DELETE /api/projects/:id`     | `{ revision }`; removes a panel entry, not files; a running process can be rediscovered                                                                                                                                                                                      |
+| `GET /api/history`             | Optional `project`, `service`, `actions=1`; `hours` is 1, 6, 24, 168, or 720; `service` requires `project`                                                                                                                                                                   |
+| `GET /api/logs`                | Project stream or registered `source`, with optional `lines`; never an arbitrary path                                                                                                                                                                                        |
+| `POST /api/control`            | `{ projectId, serviceId, action, operationId, expectedLabel }`; action is start/stop/restart                                                                                                                                                                                 |
+| `GET/PUT /api/monitoring`      | `{ intervalMs, httpProbeIntervalMs }`. PUT accepts either or both. Resource options are 1000/2000/5000/10000/30000 (default 5000). HTTP options are 10000/15000/20000/30000/60000 (default 20000), the minimum per component across all projects. Invalid values return 400. |
+| `PUT /api/menu-scale`          | `{ cpuPercent, memoryGiB }`; both must be finite numbers greater than zero. Defaults are 100 and 1. Returns the saved pair, which appears as `menuScale` in the next snapshot.                                                                                               |
+| `GET/PUT /api/notifications`   | `{ enabled, available, lastSubmittedAt, error }`; PUT accepts `{ enabled }`                                                                                                                                                                                                  |
+| `POST /api/notifications/test` | Fixed notification; 409 when disabled/cancelled, 503 on delivery-command error                                                                                                                                                                                               |
 
 Project paths must be under `~/projects`; configured local service URLs use loopback without credentials. Component configuration uses local IDs such as `worker`; snapshots use qualified IDs such as `example-project:worker`.
 
@@ -123,41 +123,70 @@ Snapshots keep existing fields. PIDs are deduplicated; unknown state and gaps re
 - HTTP responses prove reachability, not business correctness. States distinguish responding/listening/running/stopped/unavailable/unknown.
 
 ```ts
-type Endpoint = { port: number; addresses: string[]; scope: 'local' | 'network' };
-type LogSource = { id: string; label: string };
+type Endpoint = { port: number; addresses: string[]; scope: 'local' | 'network' }
+type LogSource = { id: string; label: string }
 type Service = {
-  id: string; name: string; kind: string; runtime: string;
-  status: 'responding' | 'listening' | 'running' | 'stopped' | 'unavailable' | 'unknown';
-  pids: number[]; endpoints: Endpoint[]; cpuPercent: number; memoryBytes: number;
-  uptime: string | null; url: string | null;
-  probe: { code: number | null; latencyMs: number | null; error: string | null } | null;
-  logs: LogSource[];
-};
+  id: string
+  name: string
+  kind: string
+  runtime: string
+  status: 'responding' | 'listening' | 'running' | 'stopped' | 'unavailable' | 'unknown'
+  pids: number[]
+  endpoints: Endpoint[]
+  cpuPercent: number
+  memoryBytes: number
+  uptime: string | null
+  url: string | null
+  probe: { code: number | null; latencyMs: number | null; error: string | null } | null
+  logs: LogSource[]
+}
 type Project = {
-  id: string; name: string; path: string; stack: string[];
-  source: 'configured' | 'discovered'; temporary: boolean;
-  status: 'running' | 'partial' | 'stopped' | 'unknown';
-  cpuPercent: number; memoryBytes: number; services: Service[];
-};
+  id: string
+  name: string
+  path: string
+  stack: string[]
+  source: 'configured' | 'discovered'
+  temporary: boolean
+  status: 'running' | 'partial' | 'stopped' | 'unknown'
+  cpuPercent: number
+  memoryBytes: number
+  services: Service[]
+}
 type Port = {
-  id: string; port: number; addresses: string[]; scope: 'local' | 'network';
-  pids: number[]; process: string;
-  projectId: string | null; projectName: string | null; serviceId: string | null;
-  category: 'project' | 'infrastructure' | 'system'; temporary: boolean;
-};
+  id: string
+  port: number
+  addresses: string[]
+  scope: 'local' | 'network'
+  pids: number[]
+  process: string
+  projectId: string | null
+  projectName: string | null
+  serviceId: string | null
+  category: 'project' | 'infrastructure' | 'system'
+  temporary: boolean
+}
 type Snapshot = {
-  scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
-  menuScale?: { cpuPercent: number; memoryGiB: number };
-  projects: Project[]; ports: Port[];
-  host?: { cpuCount: number; memoryBytes: number };
-};
+  scannedAt: string | null
+  intervalMs: number
+  scanning: boolean
+  error: string | null
+  menuScale?: { cpuPercent: number; memoryGiB: number }
+  projects: Project[]
+  ports: Port[]
+  host?: { cpuCount: number; memoryBytes: number }
+}
 ```
 
 ```ts
 type LogTail = {
-  source: string; label: string; lines: string[]; truncated: boolean;
-  entries: LogEntry[]; updatedAt: string; missing: boolean;
-};
+  source: string
+  label: string
+  lines: string[]
+  truncated: boolean
+  entries: LogEntry[]
+  updatedAt: string
+  missing: boolean
+}
 ```
 
 The full current types are in `src/types.ts`; these core shapes are extended by the fields described above.

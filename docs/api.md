@@ -2,18 +2,18 @@
 
 Локальный JSON API панели. Чтение наблюдает за состоянием; изменение настроек и управление требуют same-origin и session CSRF token.
 
-| Задача | Маршрут |
-| --- | --- |
-| Сессия и снимок | `GET /api/session`, `GET /api/snapshot` |
-| Каталог проектов | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
-| История и журналы | `GET /api/history`, `GET /api/logs` |
-| Интервал мониторинга | `GET/PUT /api/monitoring` |
-| Шкалы значка macOS | Поле `menuScale` в снимке, `PUT /api/menu-scale` |
-| Управление службой | `POST /api/control` |
-| Токены и стоимость | `GET /api/ai-usage` |
-| Версии и CVE | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
-| Уведомления | `GET/PUT /api/notifications`, `POST /api/notifications/test` |
-| Здоровье панели | `GET /health` |
+| Задача               | Маршрут                                                                        |
+| -------------------- | ------------------------------------------------------------------------------ |
+| Сессия и снимок      | `GET /api/session`, `GET /api/snapshot`                                        |
+| Каталог проектов     | `GET/PUT /api/projects`, `PUT /api/projects/order`, `DELETE /api/projects/:id` |
+| История и журналы    | `GET /api/history`, `GET /api/logs`                                            |
+| Интервал мониторинга | `GET/PUT /api/monitoring`                                                      |
+| Шкалы значка macOS   | Поле `menuScale` в снимке, `PUT /api/menu-scale`                               |
+| Управление службой   | `POST /api/control`                                                            |
+| Токены и стоимость   | `GET /api/ai-usage`                                                            |
+| Версии и CVE         | `GET /api/software`, `POST /api/software/refresh`, `PUT /api/software/network` |
+| Уведомления          | `GET/PUT /api/notifications`, `POST /api/notifications/test`                   |
+| Здоровье панели      | `GET /health`                                                                  |
 
 <details>
 <summary>История ресурсов и фоновые запросы</summary>
@@ -115,6 +115,7 @@ Advisory дополнен необязательными `cvss` и `cvssError`. 
 - `GET /api/logs?project=<id>&lines=200` → ProjectLog: общий журнал проекта. `source=<id>` сохраняет прежние поля LogTail и добавляет разобранные `entries`. У entry есть источник, компонент, уровень и многострочный `text`; `at:null` означает, что в исходном логе нет достоверного времени, рядом можно показывать `fileUpdatedAt` именно как время файла. Распознаются ISO и PostgreSQL timestamp с явным MSK/UTC/GMT/числовым смещением. PostgreSQL DETAIL/CONTEXT/STATEMENT/HINT объединяются с событием того же PID и времени; уровень берётся из заголовка, не SQL-текста. Поиск/уровень относятся к загруженному хвосту. Период графиков не ограничивает журнал. Копирование/экспорт — локально в браузере.
 
 В `services[].logs` допустим один `*` только в имени файла. Панель выбирает последний изменённый обычный файл по этому шаблону; выбор кешируется на 15 секунд и обновляется при следующем скане. ID источника зависит от шаблона и сохраняется при смене файла экземпляра. Реальный путь при чтении снова проверяется внутри проекта, `.env` запрещён. Это источник текущего экземпляра, не объединённый архив всех ротаций. Например, файловый источник `.local/logs/application/worker-*.important.jsonl` позволяет читать события нового экземпляра воркера независимо от старого stdout.
+
 - `POST /api/control` с `{ projectId, serviceId:<qualified id>, action:"start"|"stop"|"restart", operationId:<UUID> }` → ControlResult. Требуется явное подтверждение в интерфейсе с именем проекта/компонента; все кнопки этой службы блокируются до результата. Повтор того же operationId возвращает прежний результат. Отдельный новый POST во время операции —409. Ошибка сети означает «результат неизвестен», проверить snapshot/history; не запускать повтор автоматически.
 
 UI также передаёт `expectedLabel`, захваченный до открытия диалога. Если привязка службы успела измениться, сервер отвечает409 до команды. Claim операции записывается до первой мутации; после аварийного завершения панели повтор незавершённого или неуспешного UUID не выполняет команду заново. Рабочие папки LaunchAgent на диске, загруженного определения и живого PID должны принадлежать проекту. Перезапуск сначала дожидается завершения предыдущих процессов.
@@ -171,47 +172,87 @@ CPU/RSS читаются на каждом проходе. Обнаружени�
 Оба кольца независимо меняют цвет плавным градиентом зелёный → жёлтый → красный. Зелёный сохраняется до меньшего из одной базовой единицы и 12,5% ресурсов Mac, жёлтый соответствует 37,5%, красный — 75% и выше. Цвет интерполируется между этими точками. Для 8 CPU/16 ГБ жёлтые пороги — 300% CPU/6 ГБ, красные — 600% CPU/12 ГБ; пороги автоматически меняются с host. При отсутствии host цвет нейтральный, известные CPU/RSS и заполнение по базовой единице сохраняются. Без свежего замера/при unknown или остановке показаны прочерки и пустые шкалы. По умолчанию память отражает сумму RSS. Для PostgreSQL поле `memoryBytes` компонента и его вклад в проект берутся из резидентной части группового замера macOS: общие страницы учитываются один раз, сжатые и вытесненные страницы исключаются. Замер обновляется раз в 20 секунд. При временной недоступности используется последний успешный замер до 60 секунд, при его отсутствии — RSS. Сохранённая ранее история и рекорды содержат значения по прежней методике.
 
 ```ts
-type Endpoint = { port: number; addresses: string[]; scope: 'local' | 'network' };
-type LogSource = { id: string; label: string };
+type Endpoint = { port: number; addresses: string[]; scope: 'local' | 'network' }
+type LogSource = { id: string; label: string }
 type Service = {
-  id: string; name: string; kind: string; runtime: string;
-  status: 'responding' | 'listening' | 'running' | 'stopped' | 'unavailable' | 'unknown';
-  pids: number[]; endpoints: Endpoint[]; cpuPercent: number; memoryBytes: number;
-  uptime: string | null; url: string | null;
-  probe: { code: number | null; latencyMs: number | null; error: string | null } | null;
-  logs: LogSource[];
-};
+  id: string
+  name: string
+  kind: string
+  runtime: string
+  status: 'responding' | 'listening' | 'running' | 'stopped' | 'unavailable' | 'unknown'
+  pids: number[]
+  endpoints: Endpoint[]
+  cpuPercent: number
+  memoryBytes: number
+  uptime: string | null
+  url: string | null
+  probe: { code: number | null; latencyMs: number | null; error: string | null } | null
+  logs: LogSource[]
+}
 type Project = {
-  id: string; name: string; path: string; stack: string[];
-  source: 'configured' | 'discovered'; temporary: boolean;
-  status: 'running' | 'partial' | 'stopped' | 'unknown';
-  cpuPercent: number; memoryBytes: number; services: Service[];
-};
+  id: string
+  name: string
+  path: string
+  stack: string[]
+  source: 'configured' | 'discovered'
+  temporary: boolean
+  status: 'running' | 'partial' | 'stopped' | 'unknown'
+  cpuPercent: number
+  memoryBytes: number
+  services: Service[]
+}
 type Port = {
-  id: string; port: number; addresses: string[]; scope: 'local' | 'network';
-  pids: number[]; process: string;
-  projectId: string | null; projectName: string | null; serviceId: string | null;
-  category: 'project' | 'infrastructure' | 'system'; temporary: boolean;
-};
+  id: string
+  port: number
+  addresses: string[]
+  scope: 'local' | 'network'
+  pids: number[]
+  process: string
+  projectId: string | null
+  projectName: string | null
+  serviceId: string | null
+  category: 'project' | 'infrastructure' | 'system'
+  temporary: boolean
+}
 type Snapshot = {
-  scannedAt: string | null; intervalMs: number; scanning: boolean; error: string | null;
-  menuScale?: { cpuPercent: number; memoryGiB: number };
-  projects: Project[]; ports: Port[];
-  host?: { cpuCount: number; memoryBytes: number };
-  chatgpt?: { id: 'browser' | 'mcp' | 'repl' | 'codex'; processCount: number; cpuPercent: number; memoryBytes: number }[];
-  aiTools?: { id: string; groups: {
-    id: 'browser' | 'mcp' | 'repl' | 'core'; processCount: number; cpuPercent: number; memoryBytes: number;
-  }[] }[];
-};
+  scannedAt: string | null
+  intervalMs: number
+  scanning: boolean
+  error: string | null
+  menuScale?: { cpuPercent: number; memoryGiB: number }
+  projects: Project[]
+  ports: Port[]
+  host?: { cpuCount: number; memoryBytes: number }
+  chatgpt?: {
+    id: 'browser' | 'mcp' | 'repl' | 'codex'
+    processCount: number
+    cpuPercent: number
+    memoryBytes: number
+  }[]
+  aiTools?: {
+    id: string
+    groups: {
+      id: 'browser' | 'mcp' | 'repl' | 'core'
+      processCount: number
+      cpuPercent: number
+      memoryBytes: number
+    }[]
+  }[]
+}
 ```
 
 `GET /api/logs?source=<id>&lines=200` — только source из выбранного сервиса. Ответ:
 
 ```ts
 type LogTail = {
-  source: string; label: string; lines: string[]; truncated: boolean;
-  entries: LogEntry[]; updatedAt: string; missing: boolean;
-};
+  source: string
+  label: string
+  lines: string[]
+  truncated: boolean
+  entries: LogEntry[]
+  updatedAt: string
+  missing: boolean
+}
 ```
 
 Фронтенд обновляет открытый лог раз в 2 секунды. Максимум 500 строк и 256 KiB чтения за запрос. Ротация учитывается новым открытием файла. Не сохранять текст логов в localStorage. Поиск и фильтр уровня — локально по полученным строкам. Ошибки источника показывать рядом с журналом, не выдавать пустой результат за отсутствие ошибок.

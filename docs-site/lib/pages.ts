@@ -1,4 +1,4 @@
-export type Locale = 'en' | 'ru';
+export type Locale = 'en' | 'ru'
 
 export const pageGroups = [
   {
@@ -27,18 +27,18 @@ export const pageGroups = [
       { en: 'guide/publishing', ru: 'ru/publishing' },
     ],
   },
-];
+]
 
-export const pagePairs = [{ en: '', ru: 'ru' }, ...pageGroups.flatMap(group => group.pages)];
+export const pagePairs = [{ en: '', ru: 'ru' }, ...pageGroups.flatMap((group) => group.pages)]
 
 export function pageLocale(slugs: string[] = []): Locale {
-  const path = slugs.join('/');
-  return pagePairs.some(pair => pair.ru === path) ? 'ru' : 'en';
+  const path = slugs.join('/')
+  return pagePairs.some((pair) => pair.ru === path) ? 'ru' : 'en'
 }
 
 export function alternatePage(slugs: string[], locale: Locale): string {
-  const path = slugs.join('/');
-  const pair = pagePairs.find(pair => pair.en === path || pair.ru === path);
-  if (!pair) throw new Error(`Documentation page has no translation pair: ${path}`);
-  return '/' + pair[locale];
+  const path = slugs.join('/')
+  const pair = pagePairs.find((pair) => pair.en === path || pair.ru === path)
+  if (!pair) throw new Error(`Documentation page has no translation pair: ${path}`)
+  return '/' + pair[locale]
 }

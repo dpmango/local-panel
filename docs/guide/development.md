@@ -2,14 +2,14 @@
 
 ## Source map
 
-| Path | Purpose |
-| --- | --- |
-| `src/` | Bun API, discovery, settings, history, logs, and controls |
-| `web/` | SolidJS/Vite interface |
-| `native/`, `scripts/` | Swift helpers and builds |
-| `locales/` | Application translations |
-| `docs/`, `docs-site/` | Markdown and static Fumadocs build |
-| `test/` | Contract and regression checks |
+| Path                  | Purpose                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `src/`                | Bun API, discovery, settings, history, logs, and controls |
+| `web/`                | SolidJS/Vite interface                                    |
+| `native/`, `scripts/` | Swift helpers and builds                                  |
+| `locales/`            | Application translations                                  |
+| `docs/`, `docs-site/` | Markdown and static Fumadocs build                        |
+| `test/`               | Contract and regression checks                            |
 
 See [API](./api.md) and [worker metrics](./worker-tasks.md).
 

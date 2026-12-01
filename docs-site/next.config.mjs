@@ -1,7 +1,8 @@
-import { createMDX } from 'fumadocs-mdx/next';
-import { basePath } from './base-path.mjs';
+import { createMDX } from 'fumadocs-mdx/next'
 
-const withMDX = createMDX();
+import { basePath } from './base-path.mjs'
+
+const withMDX = createMDX()
 
 export default withMDX({
   output: 'export',
@@ -9,4 +10,4 @@ export default withMDX({
   env: { DOCS_BASE: basePath },
   images: { unoptimized: true },
   poweredByHeader: false,
-});
+})

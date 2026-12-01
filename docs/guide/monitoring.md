@@ -10,14 +10,14 @@ In the project editor, select **Auto-configure monitoring**. The panel suggests 
 
 Existing roles and configured checks are preserved. An empty suggestion list means there were no new settings the panel could confirm. The editor also supports manual configuration.
 
-| Measurement | Schedule |
-| --- | --- |
-| CPU/RSS | Every monitoring pass: 1, 2, 5, 10, or 30 seconds; default 5 |
-| HTTP reachability | At least 10, 15, 20, 30, or 60 seconds between checks per component; default 20 |
-| PostgreSQL memory | Grouped macOS measurement every 20 seconds while running |
-| Process, port, cwd, LaunchAgent discovery | At most once per 10 seconds, on the next pass |
-| Visible log tail | Every 2 seconds |
-| Resource history | At most once per 30 seconds |
+| Measurement                               | Schedule                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| CPU/RSS                                   | Every monitoring pass: 1, 2, 5, 10, or 30 seconds; default 5                    |
+| HTTP reachability                         | At least 10, 15, 20, 30, or 60 seconds between checks per component; default 20 |
+| PostgreSQL memory                         | Grouped macOS measurement every 20 seconds while running                        |
+| Process, port, cwd, LaunchAgent discovery | At most once per 10 seconds, on the next pass                                   |
+| Visible log tail                          | Every 2 seconds                                                                 |
+| Resource history                          | At most once per 30 seconds                                                     |
 
 Both intervals are saved in **Settings**, above the project catalog, and apply immediately. The HTTP interval applies to all project components with a configured check. A due HTTP check starts on the next resource scan without delaying it. File heartbeats follow the resource scan. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
 

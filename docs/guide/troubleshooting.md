@@ -1,18 +1,18 @@
 # Troubleshooting
 
-| Symptom | First check |
-| --- | --- |
-| Page does not open | `bun run start` output; use `http://127.0.0.1:8480`; check the port owner |
-| Old/missing interface | `bun run build`, then reload; the server serves `dist/` |
-| Swift build fails | `xcode-select -p`; Xcode/Command Line Tools; macOS 13+ for the companion |
-| Project missing | Current-user cwd under `~/projects`; Active/All/Archive; hidden settings |
-| Wrong service state | PID, cwd, port, expected state, and probe; allow confirmation/warmup time |
-| Controls disabled | Verify ownership of the user LaunchAgent and the reason shown |
-| Empty/truncated logs | Registered source, relative path, filters, file existence, and tail limits |
-| Chart dashes | Fresh collection, API availability, recent Mac sleep |
-| No notifications | Bell, quiet/hidden/archive flags, expected state, macOS permission, Focus |
-| Slow version check | Source coverage and last success; large NVD queues may take minutes |
-| Save conflict | Reload the catalog before retrying |
+| Symptom               | First check                                                                |
+| --------------------- | -------------------------------------------------------------------------- |
+| Page does not open    | `bun run start` output; use `http://127.0.0.1:8480`; check the port owner  |
+| Old/missing interface | `bun run build`, then reload; the server serves `dist/`                    |
+| Swift build fails     | `xcode-select -p`; Xcode/Command Line Tools; macOS 13+ for the companion   |
+| Project missing       | Current-user cwd under `~/projects`; Active/All/Archive; hidden settings   |
+| Wrong service state   | PID, cwd, port, expected state, and probe; allow confirmation/warmup time  |
+| Controls disabled     | Verify ownership of the user LaunchAgent and the reason shown              |
+| Empty/truncated logs  | Registered source, relative path, filters, file existence, and tail limits |
+| Chart dashes          | Fresh collection, API availability, recent Mac sleep                       |
+| No notifications      | Bell, quiet/hidden/archive flags, expected state, macOS permission, Focus  |
+| Slow version check    | Source coverage and last success; large NVD queues may take minutes        |
+| Save conflict         | Reload the catalog before retrying                                         |
 
 ## Before retrying
 

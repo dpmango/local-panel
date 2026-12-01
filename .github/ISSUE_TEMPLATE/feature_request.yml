@@ -1,6 +1,6 @@
 name: Feature request
 description: Describe the workflow you want to improve.
-title: "[Feature] "
+title: '[Feature] '
 body:
   - type: textarea
     id: problem

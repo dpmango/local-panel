@@ -11,8 +11,11 @@ Use macOS with Bun, Node.js 22.12 or later, and Apple's Command Line Tools.
 ```sh
 bun install
 bun run verify
+bun run lint
 bun run build
 ```
+
+Run `bun run format:check` to check formatting or `bunx --no-install prettier --write <file>` to format selected files.
 
 Inspect changed behavior using `bun run start` at `http://127.0.0.1:8480`. The watcher `bun run dev` rebuilds assets but does not start the server. Docs changes need `bun run docs:build` and production preview.
 

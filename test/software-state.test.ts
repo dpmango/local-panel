@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from 'bun:test'
 
 test('one-second samples reuse CVE state while PID, report and freshness changes stay reactive', async () => {
-  const stateModule = new URL('../web/state.ts', import.meta.url).pathname;
+  const stateModule = new URL('../web/state.ts', import.meta.url).pathname
   const fixture = `
     import { createRoot } from 'solid-js';
     let time = Date.parse('2026-11-17T12:00:05Z');
@@ -61,12 +61,24 @@ test('one-second samples reuse CVE state while PID, report and freshness changes
     const intervals = [...timers.values()].map(timer => timer.ms);
     dispose();
     console.log(JSON.stringify({ reused, live, sampled, stopped, running, cleared, stale, aged, intervals, remaining: timers.size }));
-  `;
-  const child = Bun.spawn([process.execPath, '--conditions=browser', '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--conditions=browser', '--eval', fixture], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   expect(JSON.parse(output)).toEqual({
-    reused: true, live: 11, sampled: 10, stopped: true, running: true, cleared: true, stale: true, aged: true,
-    intervals: [1000, 1000], remaining: 0,
-  });
-});
+    reused: true,
+    live: 11,
+    sampled: 10,
+    stopped: true,
+    running: true,
+    cleared: true,
+    stale: true,
+    aged: true,
+    intervals: [1000, 1000],
+    remaining: 0,
+  })
+})

@@ -41,13 +41,13 @@ Try [reading the dashboard, charts, and ports](./interface.md) or [inspecting a 
 
 ## Files and data
 
-| Path | Purpose |
-| --- | --- |
-| `data/panel.sqlite` | Settings and history |
-| `projects.json` | First-run seed only |
-| `projects.example.json` | Generic configuration example |
-| `dist/` | Generated panel assets |
-| `data/Local Panel Menu.app` | Optional menu bar companion |
+| Path                        | Purpose                       |
+| --------------------------- | ----------------------------- |
+| `data/panel.sqlite`         | Settings and history          |
+| `projects.json`             | First-run seed only           |
+| `projects.example.json`     | Generic configuration example |
+| `dist/`                     | Generated panel assets        |
+| `data/Local Panel Menu.app` | Optional menu bar companion   |
 
 Do not share SQLite or personal configuration. Copy a stopped database or use SQLite backup tools. Archive preserves data without stopping processes; deleting an entry does not remove its directory.
 

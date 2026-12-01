@@ -1,34 +1,44 @@
-import { t, locale, setLocale, supportedLocales } from "./i18n.ts";
-import { SelectControl } from './components/SelectControl.tsx';
-import type { Panel, ConfirmOptions, View } from './types.ts';
-import { createEffect, createMemo, createSignal, ErrorBoundary, For, onCleanup, onMount, Show } from 'solid-js';
-import { createPanel } from './state.ts';
-import { formatTime, isFreshSnapshot } from './lib/format.ts';
-import { Dashboard } from './components/Dashboard.tsx';
-import { AiTools } from './components/AiTools.tsx';
-import { Projects } from './components/Projects.tsx';
-import { Ports } from './components/Ports.tsx';
-import { History } from './components/History.tsx';
-import { Software } from './components/Software.tsx';
-import { Settings } from './components/Settings.tsx';
-import { Icon } from './components/ui.tsx';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  ErrorBoundary,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
+
+import { AiTools } from './components/AiTools.tsx'
+import { Dashboard } from './components/Dashboard.tsx'
+import { History } from './components/History.tsx'
+import { Ports } from './components/Ports.tsx'
+import { Projects } from './components/Projects.tsx'
+import { SelectControl } from './components/SelectControl.tsx'
+import { Settings } from './components/Settings.tsx'
+import { Software } from './components/Software.tsx'
+import { Icon } from './components/ui.tsx'
+import { locale, setLocale, supportedLocales, t } from './i18n.ts'
+import { formatTime, isFreshSnapshot } from './lib/format.ts'
+import { createPanel } from './state.ts'
+import type { ConfirmOptions, Panel, View } from './types.ts'
 
 function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
-  let dialog!: HTMLDialogElement, cancel!: HTMLButtonElement;
+  let dialog!: HTMLDialogElement, cancel!: HTMLButtonElement
   onMount(() => {
-    dialog.showModal();
-    cancel.focus({ preventScroll: true });
-  });
-  onCleanup(() => dialog.close());
+    dialog.showModal()
+    cancel.focus({ preventScroll: true })
+  })
+  onCleanup(() => dialog.close())
   return (
     <dialog
       ref={dialog}
       class="confirmation-dialog"
-      aria-label={t("Подтверждение: {0}", {"0": props.options.title})}
+      aria-label={t('Подтверждение: {0}', { '0': props.options.title })}
       aria-describedby="confirmation-description"
       onCancel={(event) => {
-        event.preventDefault();
-        props.panel.answerConfirmation(false);
+        event.preventDefault()
+        props.panel.answerConfirmation(false)
       }}
     >
       <h2 class="confirmation-title">{t(props.options.title)}</h2>
@@ -42,101 +52,114 @@ function Confirmation(props: { panel: Panel; options: ConfirmOptions }) {
           class="button button-link"
           onClick={() => props.panel.answerConfirmation(false)}
         >
-          {t("Отмена")}</button>
+          {t('Отмена')}
+        </button>
         <button
           type="button"
           class={`button ${props.options.danger ? 'button-danger' : 'button-primary'}`}
           onClick={() => props.panel.answerConfirmation(true)}
         >
-          {t(props.options.confirmLabel || "Подтвердить")}
+          {t(props.options.confirmLabel || 'Подтвердить')}
         </button>
       </div>
     </dialog>
-  );
+  )
 }
 
-function Panel() {
-  const panel = createPanel();
-  let viewNav!: HTMLElement;
-  const currentView = createMemo(() => panel.route().view);
+function LocalPanel() {
+  const panel = createPanel()
+  let viewNav!: HTMLElement
+  const currentView = createMemo(() => panel.route().view)
   createEffect(() => {
-    const active = viewNav.querySelector(`[data-view="${currentView()}"]`);
+    const active = viewNav.querySelector(`[data-view="${currentView()}"]`)
     if (viewNav.scrollWidth > viewNav.clientWidth)
-      active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
-  const selectedLanguage = () => supportedLocales.find((language) => language.value === locale())!;
-  createEffect(() => { document.documentElement.lang = locale(); });
-  const security = panel.security;
-  const securityLabel = () => security()
-    ? t("Запущенные среды с CVE: {0}; зависимости с CVE из lock-файлов: {1}", {"0": security()!.activeRisk.length, "1": security()!.lockRisk.length})
-    : t("CVE ещё не собраны: запущенные среды / зависимости из lock-файлов");
-  const fresh = () => isFreshSnapshot(panel.snapshot(), panel.now());
-  const error = () => panel.snapshot()?.error || panel.transportError();
+      active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
+  const selectedLanguage = () => supportedLocales.find((language) => language.value === locale())!
+  createEffect(() => {
+    document.documentElement.lang = locale()
+  })
+  const security = panel.security
+  const securityLabel = () =>
+    security()
+      ? t('Запущенные среды с CVE: {0}; зависимости с CVE из lock-файлов: {1}', {
+          '0': security()!.activeRisk.length,
+          '1': security()!.lockRisk.length,
+        })
+      : t('CVE ещё не собраны: запущенные среды / зависимости из lock-файлов')
+  const fresh = () => isFreshSnapshot(panel.snapshot(), panel.now())
+  const error = () => panel.snapshot()?.error || panel.transportError()
   const connection = () =>
     !panel.visible()
-      ? t("Обновление на паузе")
+      ? t('Обновление на паузе')
       : !fresh() && panel.snapshot()?.scannedAt
-        ? t("Данные устарели")
+        ? t('Данные устарели')
         : error()
-          ? t("Сбор с ошибкой")
+          ? t('Сбор с ошибкой')
           : !panel.snapshot()?.scannedAt
-            ? t("Первый сбор…")
+            ? t('Первый сбор…')
             : panel.connected()
-              ? t("Обновляется")
-              : t("Переподключение…");
+              ? t('Обновляется')
+              : t('Переподключение…')
   const issues = createMemo(() =>
     (panel.snapshot()?.issues || []).filter(
       (issue) =>
-        !panel.snapshot()!.projects.find((project) => project.id === issue.projectId)?.hidden
-    )
-  );
+        !panel.snapshot()!.projects.find((project) => project.id === issue.projectId)?.hidden,
+    ),
+  )
   const notificationLabel = () =>
     panel.notificationReport()?.enabled
-      ? t("Выключить системные уведомления")
-      : t("Включить системные уведомления");
+      ? t('Выключить системные уведомления')
+      : t('Включить системные уведомления')
   const notificationDisabled = () =>
-    !panel.sessionReady() || !panel.notificationReport()?.available || panel.notificationPending();
-  const [brandIcon, setBrandIcon] = createSignal<HTMLImageElement>();
+    !panel.sessionReady() || !panel.notificationReport()?.available || panel.notificationPending()
+  const [brandIcon, setBrandIcon] = createSignal<HTMLImageElement>()
   createEffect(() => {
-    const count = issues().length;
-    document.title = count ? `(${count}) Local Panel` : 'Local Panel';
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
-    const icon = brandIcon();
+    const count = issues().length
+    document.title = count ? `(${count}) Local Panel` : 'Local Panel'
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!
+    const icon = brandIcon()
     if (!count || !icon) {
-      link.type = 'image/svg+xml';
-      link.href = '/favicon.svg';
-      return;
+      link.type = 'image/svg+xml'
+      link.href = '/favicon.svg'
+      return
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 48;
-    const context = canvas.getContext('2d')!;
-    context.drawImage(icon, 0, 0, 48, 48);
-    const label = count > 99 ? '99+' : String(count);
-    const badgeWidth = label.length * 8 + 8;
-    const badgeX = 47 - badgeWidth;
-    context.fillStyle = '#e1a19e';
-    context.beginPath();
-    context.roundRect(badgeX, 34, badgeWidth, 13, 5);
-    context.fill();
-    context.fillStyle = '#17191d';
-    context.font = 'bold 12px sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(label, badgeX + badgeWidth / 2, 40);
-    link.type = 'image/png';
-    link.href = canvas.toDataURL();
-  });
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 48
+    const context = canvas.getContext('2d')!
+    context.drawImage(icon, 0, 0, 48, 48)
+    const label = count > 99 ? '99+' : String(count)
+    const badgeWidth = label.length * 8 + 8
+    const badgeX = 47 - badgeWidth
+    context.fillStyle = '#e1a19e'
+    context.beginPath()
+    context.roundRect(badgeX, 34, badgeWidth, 13, 5)
+    context.fill()
+    context.fillStyle = '#17191d'
+    context.font = 'bold 12px sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText(label, badgeX + badgeWidth / 2, 40)
+    link.type = 'image/png'
+    link.href = canvas.toDataURL()
+  })
   return (
     <div class="app-shell">
       <Show when={document.body.hasAttribute('data-demo')}>
-        <div class="demo-banner">{t("Демо · Пример данных · Только чтение")}</div>
+        <div class="demo-banner">{t('Демо · Пример данных · Только чтение')}</div>
       </Show>
       <header class="topbar">
-        <a class="brand" href="#/dashboard" aria-label={t("Local Panel — главная")}>
-          <img src="/favicon.svg" alt="" width="25" height="25" onLoad={(event) => setBrandIcon(event.currentTarget)} />
+        <a class="brand" href="#/dashboard" aria-label={t('Local Panel — главная')}>
+          <img
+            src="/favicon.svg"
+            alt=""
+            width="25"
+            height="25"
+            onLoad={(event) => setBrandIcon(event.currentTarget)}
+          />
           <span>Local Panel</span>
         </a>
-        <nav ref={viewNav} class="view-nav" aria-label={t("Разделы панели")}>
+        <nav ref={viewNav} class="view-nav" aria-label={t('Разделы панели')}>
           <For
             each={
               [
@@ -160,7 +183,12 @@ function Panel() {
               >
                 {t(entry[1])}
                 <Show when={entry[0] === 'software'}>
-                  <span class="nav-count nav-cve-count" role="img" aria-label={securityLabel()} title={securityLabel()}>
+                  <span
+                    class="nav-count nav-cve-count"
+                    role="img"
+                    aria-label={securityLabel()}
+                    title={securityLabel()}
+                  >
                     <span classList={{ 'has-risk': Boolean(security()?.activeRisk.length) }}>
                       {security()?.activeRisk.length ?? '—'}
                     </span>
@@ -207,8 +235,8 @@ function Panel() {
               class="button button-quiet icon-button"
               classList={{ 'is-active': panel.route().view === 'settings' }}
               data-view="settings"
-              aria-label={t("Настройки")}
-              title={t("Настройки")}
+              aria-label={t('Настройки')}
+              title={t('Настройки')}
               aria-pressed={panel.route().view === 'settings'}
               onClick={() => panel.navigate('settings')}
             >
@@ -230,7 +258,7 @@ function Panel() {
       <div id="snapshot-error" class="notice notice-error" role="alert" hidden={!error()}>
         {t(error())}
         {panel.snapshot()?.scannedAt
-          ? t(" Последний снимок: {0}.", {"0": formatTime(panel.snapshot()!.scannedAt)})
+          ? t(' Последний снимок: {0}.', { '0': formatTime(panel.snapshot()!.scannedAt) })
           : ''}
       </div>
       <div
@@ -270,7 +298,7 @@ function Panel() {
         {(options) => <Confirmation panel={panel} options={options} />}
       </Show>
     </div>
-  );
+  )
 }
 
 export function App() {
@@ -279,14 +307,16 @@ export function App() {
       fallback={(error) => (
         <div class="app-shell">
           <div class="notice notice-error" role="alert">
-            {t("Не удалось отобразить панель: ")}{error.message}.{' '}
+            {t('Не удалось отобразить панель: ')}
+            {error.message}.{' '}
             <button type="button" class="button" onClick={() => location.reload()}>
-              {t("Обновить страницу")}</button>
+              {t('Обновить страницу')}
+            </button>
           </div>
         </div>
       )}
     >
-      <Panel />
+      <LocalPanel />
     </ErrorBoundary>
-  );
+  )
 }

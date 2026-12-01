@@ -1,18 +1,46 @@
-import { expect, test } from 'bun:test';
-import { Controls } from '../src/control.ts';
-import { Store } from '../src/store.ts';
+import { expect, test } from 'bun:test'
+
+import { Controls } from '../src/control.ts'
+import { Store } from '../src/store.ts'
 
 test('a confirmation is bound to the launchd label shown to the user', async () => {
-  const store = new Store(':memory:', [{ id: 'app', name: 'App', path: import.meta.dir, stack: [], services: [{ id: 'web', name: 'Web', kind: 'web', runtime: 'Bun', control: true, launchd: 'local.panel-fixture-current' }] }]);
-  const operationId = crypto.randomUUID();
+  const store = new Store(':memory:', [
+    {
+      id: 'app',
+      name: 'App',
+      path: import.meta.dir,
+      stack: [],
+      services: [
+        {
+          id: 'web',
+          name: 'Web',
+          kind: 'web',
+          runtime: 'Bun',
+          control: true,
+          launchd: 'local.panel-fixture-current',
+        },
+      ],
+    },
+  ])
+  const operationId = crypto.randomUUID()
   try {
-    await expect(new Controls(store).execute({ operationId, projectId: 'app', serviceId: 'app:web', action: 'restart', expectedLabel: 'local.panel-fixture-before-edit' })).rejects.toMatchObject({ status: 409 });
-    expect(store.getOperation(operationId)).toBeNull();
-  } finally { store.close(); }
-});
+    await expect(
+      new Controls(store).execute({
+        operationId,
+        projectId: 'app',
+        serviceId: 'app:web',
+        action: 'restart',
+        expectedLabel: 'local.panel-fixture-before-edit',
+      }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(store.getOperation(operationId)).toBeNull()
+  } finally {
+    store.close()
+  }
+})
 
 async function controlFixture(mode: 'ownership' | 'unloaded' | 'dedupe') {
-  const root = new URL('../src/', import.meta.url).pathname;
+  const root = new URL('../src/', import.meta.url).pathname
   const fixture = `
     import { mock } from 'bun:test';
     import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -75,21 +103,33 @@ async function controlFixture(mode: 'ownership' | 'unloaded' | 'dedupe') {
         console.log(JSON.stringify({ first, storedStatus: stored?.status, repeatedAfterReopen, bootouts, bootstraps }));
       }
     } finally { process.kill = originalKill; store.close(); await rm(home, { recursive: true, force: true }); }
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  return JSON.parse(output);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  return JSON.parse(output)
 }
 
 test('rejects a loaded definition or PID belonging to another project before mutation', async () => {
-  expect(await controlFixture('ownership')).toEqual({ wrongDefinition: 403, wrongProcessCwd: 403, bootouts: 0, bootstraps: 0 });
-});
+  expect(await controlFixture('ownership')).toEqual({
+    wrongDefinition: 403,
+    wrongProcessCwd: 403,
+    bootouts: 0,
+    bootstraps: 0,
+  })
+})
 
 test('same operation ID cannot repeat a partially applied restart after database reopening', async () => {
-  expect(await controlFixture('dedupe')).toEqual({ first: 502, storedStatus: 'failed', repeatedAfterReopen: 502, bootouts: 1, bootstraps: 1 });
-});
+  expect(await controlFixture('dedupe')).toEqual({
+    first: 502,
+    storedStatus: 'failed',
+    repeatedAfterReopen: 502,
+    bootouts: 1,
+    bootstraps: 1,
+  })
+})
 
 test('a log argument inside a project does not authorize bootstrapping an unrelated agent', async () => {
-  expect(await controlFixture('unloaded')).toEqual({ rejected: 403, bootouts: 0, bootstraps: 0 });
-});
+  expect(await controlFixture('unloaded')).toEqual({ rejected: 403, bootouts: 0, bootstraps: 0 })
+})

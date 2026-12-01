@@ -1,6 +1,7 @@
-import { render } from 'solid-js/web';
-import { locale } from './i18n.ts';
-import { App } from './App.tsx';
+import { render } from 'solid-js/web'
 
-document.documentElement.lang = locale();
-render(() => <App />, document.getElementById('app')!);
+import { App } from './App.tsx'
+import { locale } from './i18n.ts'
+
+document.documentElement.lang = locale()
+render(() => <App />, document.getElementById('app')!)

@@ -1,65 +1,76 @@
-import { expect, test } from 'bun:test';
-import { descendants, parseListeners, parseProcesses, processTask, summarizeAiTools } from '../src/scanner.ts';
+import { expect, test } from 'bun:test'
+
+import {
+  descendants,
+  parseListeners,
+  parseProcesses,
+  processTask,
+  summarizeAiTools,
+} from '../src/scanner.ts'
 
 test('attributes AI process trees once, including a Gemini CLI launched from Codex', () => {
-  const bundle = '/Applications/ChatGPT.app/Contents';
-  const node = bundle + '/Resources/cua_node/bin/node';
-  const processes = parseProcesses([
-    '103 101 30 4096 00:10 /tmp/node',
-    '109 108 4 256 00:10 /usr/bin/python',
-    `100 1 2 1024 00:10 ${bundle}/MacOS/ChatGPT`,
-    `101 100 5 1024 00:10 ${bundle}/Resources/cua_node/bin/node_repl`,
-    `102 100 45 2048 00:10 ${bundle}/Frameworks/Codex (Aperitif Renderer)`,
-    `104 1 1 512 00:10 ${bundle}/Frameworks/chrome_crashpad_handler`,
-    `105 100 7 1024 00:10 ${bundle}/Resources/CodexCLI.app/Contents/MacOS/codex`,
-    '106 105 60 2048 00:10 /tmp/python3.15',
-    `107 105 40 4096 00:10 ${node}`,
-    '108 105 18 1024 00:10 /usr/bin/mcp-server',
-    '110 1 90 8192 00:10 /tmp/bun',
-    '111 1 90 8192 00:10 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '112 1 90 8192 00:10 /usr/local/bin/codex',
-    '113 112 1 256 00:10 /usr/local/bin/node',
-    '114 113 2 512 00:10 /usr/local/bin/node',
-    '115 1 3 1024 00:10 /Applications/Claude.app/Contents/MacOS/Claude',
-    '116 1 4 1024 00:10 /opt/homebrew/bin/ollama',
-    '117 1 4 1024 00:10 /usr/local/bin/grok',
-  ].join('\n'));
+  const bundle = '/Applications/ChatGPT.app/Contents'
+  const node = bundle + '/Resources/cua_node/bin/node'
+  const processes = parseProcesses(
+    [
+      '103 101 30 4096 00:10 /tmp/node',
+      '109 108 4 256 00:10 /usr/bin/python',
+      `100 1 2 1024 00:10 ${bundle}/MacOS/ChatGPT`,
+      `101 100 5 1024 00:10 ${bundle}/Resources/cua_node/bin/node_repl`,
+      `102 100 45 2048 00:10 ${bundle}/Frameworks/Codex (Aperitif Renderer)`,
+      `104 1 1 512 00:10 ${bundle}/Frameworks/chrome_crashpad_handler`,
+      `105 100 7 1024 00:10 ${bundle}/Resources/CodexCLI.app/Contents/MacOS/codex`,
+      '106 105 60 2048 00:10 /tmp/python3.15',
+      `107 105 40 4096 00:10 ${node}`,
+      '108 105 18 1024 00:10 /usr/bin/mcp-server',
+      '110 1 90 8192 00:10 /tmp/bun',
+      '111 1 90 8192 00:10 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '112 1 90 8192 00:10 /usr/local/bin/codex',
+      '113 112 1 256 00:10 /usr/local/bin/node',
+      '114 113 2 512 00:10 /usr/local/bin/node',
+      '115 1 3 1024 00:10 /Applications/Claude.app/Contents/MacOS/Claude',
+      '116 1 4 1024 00:10 /opt/homebrew/bin/ollama',
+      '117 1 4 1024 00:10 /usr/local/bin/grok',
+    ].join('\n'),
+  )
   const args = new Map([
     [106, 'python3.15 -m app.agent.mcp'],
     [107, node + ' ./server.mjs'],
     [113, 'node /opt/node_modules/@google/gemini-cli/dist/index.js'],
-  ]);
-  const tools = summarizeAiTools(processes, args);
-  expect(tools.map(tool => tool.id)).toEqual(['chatgpt', 'claude', 'gemini', 'grok', 'ollama']);
+  ])
+  const tools = summarizeAiTools(processes, args)
+  expect(tools.map((tool) => tool.id)).toEqual(['chatgpt', 'claude', 'gemini', 'grok', 'ollama'])
   expect(tools[0]?.groups).toEqual([
     { id: 'browser', processCount: 2, cpuPercent: 46, memoryBytes: 2560 * 1024 },
     { id: 'mcp', processCount: 4, cpuPercent: 122, memoryBytes: 7424 * 1024 },
     { id: 'repl', processCount: 2, cpuPercent: 35, memoryBytes: 5120 * 1024 },
     { id: 'core', processCount: 3, cpuPercent: 99, memoryBytes: 10240 * 1024 },
-  ]);
-  expect(tools.find(tool => tool.id === 'gemini')?.groups.find(group => group.id === 'core')).toEqual(
-    { id: 'core', processCount: 2, cpuPercent: 3, memoryBytes: 768 * 1024 },
-  );
-  expect(summarizeAiTools(new Map(), args)).toEqual([]);
-});
+  ])
+  expect(
+    tools.find((tool) => tool.id === 'gemini')?.groups.find((group) => group.id === 'core'),
+  ).toEqual({ id: 'core', processCount: 2, cpuPercent: 3, memoryBytes: 768 * 1024 })
+  expect(summarizeAiTools(new Map(), args)).toEqual([])
+})
 
 test('recognizes DeepSeek Harness app helpers and the dsh CLI as one tool', () => {
-  const bundle = '/Applications/DeepSeek Harness.app/Contents';
-  const processes = parseProcesses([
-    `120 1 5 4096 00:10 ${bundle}/MacOS/DeepSeek Harness`,
-    `121 120 2 2048 00:10 ${bundle}/Frameworks/DeepSeek Harness Helper (Renderer).app/Contents/MacOS/DeepSeek Harness Helper (Renderer)`,
-    `122 1 1 512 00:10 ${bundle}/Resources/runtime/cli/bin/dsh`,
-    '123 122 3 1024 00:10 /usr/local/bin/node',
-  ].join('\n'));
-  const tools = summarizeAiTools(processes, new Map());
-  expect(tools.map(tool => tool.id)).toEqual(['deepseek']);
+  const bundle = '/Applications/DeepSeek Harness.app/Contents'
+  const processes = parseProcesses(
+    [
+      `120 1 5 4096 00:10 ${bundle}/MacOS/DeepSeek Harness`,
+      `121 120 2 2048 00:10 ${bundle}/Frameworks/DeepSeek Harness Helper (Renderer).app/Contents/MacOS/DeepSeek Harness Helper (Renderer)`,
+      `122 1 1 512 00:10 ${bundle}/Resources/runtime/cli/bin/dsh`,
+      '123 122 3 1024 00:10 /usr/local/bin/node',
+    ].join('\n'),
+  )
+  const tools = summarizeAiTools(processes, new Map())
+  expect(tools.map((tool) => tool.id)).toEqual(['deepseek'])
   expect(tools[0]?.groups).toEqual([
     { id: 'browser', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
     { id: 'mcp', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
     { id: 'repl', processCount: 0, cpuPercent: 0, memoryBytes: 0 },
     { id: 'core', processCount: 4, cpuPercent: 11, memoryBytes: 7680 * 1024 },
-  ]);
-});
+  ])
+})
 
 test('recognizes task commands without matching paths, arguments or inline code', () => {
   for (const [command, kind, tool] of [
@@ -81,19 +92,27 @@ test('recognizes task commands without matching paths, arguments or inline code'
     ['biome lint .', 'lint', 'Biome'],
     ['go test ./...', 'test', 'Go'],
     ['cargo build --release', 'build', 'Cargo'],
-  ]) expect(processTask(command!)).toEqual({ kind, tool });
+  ])
+    expect(processTask(command!)).toEqual({ kind, tool })
   for (const command of [
-    'node /projects/build/test/server.js', 'python worker.py --task lint',
-    'bun run server.ts --test', 'bun run start -- build', 'vite --host 127.0.0.1',
-    'python -c "import pytest"', 'bun --eval "test lint build"',
-    'node -e "require(\'vitest\')"', 'ruff format .', 'bun run contest',
+    'node /projects/build/test/server.js',
+    'python worker.py --task lint',
+    'bun run server.ts --test',
+    'bun run start -- build',
+    'vite --host 127.0.0.1',
+    'python -c "import pytest"',
+    'bun --eval "test lint build"',
+    'node -e "require(\'vitest\')"',
+    'ruff format .',
+    'bun run contest',
     'node --title vitest server.js',
-  ]) expect(processTask(command)).toBeNull();
-});
+  ])
+    expect(processTask(command)).toBeNull()
+})
 
 test('separates task trees from servers and saved background services across restart and completion', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
-  const storePath = new URL('../src/store.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
+  const storePath = new URL('../src/store.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { Store } from ${JSON.stringify(storePath)};
@@ -145,39 +164,52 @@ test('separates task trees from servers and saved background services across res
     }
     console.log(JSON.stringify(results));
     store.close();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  const [first, restarted, stopped] = JSON.parse(output);
-  expect(first.duplicates).toBe(0);
-  expect(first.cpu).toBe(12);
-  expect(first.services.map(({ name, pids, ports }: any) => ({ name, pids, ports }))).toEqual([
-    { name: 'API', pids: [100], ports: [8481] },
-    { name: 'Bun (фоновый)', pids: [200], ports: [] },
-    { name: 'Lint · ESLint', pids: [400], ports: [] },
-    { name: 'Проверка типов · TypeScript', pids: [600], ports: [] },
-    { name: 'Сборка · Bun', pids: [500, 501, 502], ports: [] },
-    { name: 'Тесты · Bun', pids: [300, 301, 302], ports: [] },
-    { name: 'Тесты · pytest', pids: [700, 701], ports: [8482] },
-  ].sort((a, b) => a.name.localeCompare(b.name)));
-  expect(restarted.duplicates).toBe(0);
-  expect(restarted.services.map((s: any) => s.id)).toEqual(first.services.map((s: any) => s.id));
-  expect(restarted.services.find((s: any) => s.name === 'Тесты · Bun').pids).toEqual([1300, 1301, 1302]);
-  expect(stopped.cpu).toBe(2);
-  expect(stopped.services.filter((s: any) => s.id.includes(':task-')).every((s: any) => s.status === 'stopped' && !s.pids.length)).toBe(true);
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  const [first, restarted, stopped] = JSON.parse(output)
+  expect(first.duplicates).toBe(0)
+  expect(first.cpu).toBe(12)
+  expect(first.services.map(({ name, pids, ports }: any) => ({ name, pids, ports }))).toEqual(
+    [
+      { name: 'API', pids: [100], ports: [8481] },
+      { name: 'Bun (фоновый)', pids: [200], ports: [] },
+      { name: 'Lint · ESLint', pids: [400], ports: [] },
+      { name: 'Проверка типов · TypeScript', pids: [600], ports: [] },
+      { name: 'Сборка · Bun', pids: [500, 501, 502], ports: [] },
+      { name: 'Тесты · Bun', pids: [300, 301, 302], ports: [] },
+      { name: 'Тесты · pytest', pids: [700, 701], ports: [8482] },
+    ].sort((a, b) => a.name.localeCompare(b.name)),
+  )
+  expect(restarted.duplicates).toBe(0)
+  expect(restarted.services.map((s: any) => s.id)).toEqual(first.services.map((s: any) => s.id))
+  expect(restarted.services.find((s: any) => s.name === 'Тесты · Bun').pids).toEqual([
+    1300, 1301, 1302,
+  ])
+  expect(stopped.cpu).toBe(2)
+  expect(
+    stopped.services
+      .filter((s: any) => s.id.includes(':task-'))
+      .every((s: any) => s.status === 'stopped' && !s.pids.length),
+  ).toBe(true)
+})
 
 test('inherited socket preserves both PIDs but removes duplicate lsof records', () => {
-  const sockets = parseListeners('p100\ncpython\nn127.0.0.1:8048\nn127.0.0.1:8048\np101\ncpython\nn127.0.0.1:8048\n');
-  expect(sockets.map(s => s.pid)).toEqual([100, 101]);
-  const ps = parseProcesses('100 1 0.0 1000 01:00 /bin/python\n101 100 2.0 2000 00:30 /bin/python\n102 1 0.0 500 00:20 /bin/bun');
-  expect(descendants(100, ps)).toEqual([100, 101]);
-  expect(descendants(999, ps)).toEqual([]);
-});
+  const sockets = parseListeners(
+    'p100\ncpython\nn127.0.0.1:8048\nn127.0.0.1:8048\np101\ncpython\nn127.0.0.1:8048\n',
+  )
+  expect(sockets.map((s) => s.pid)).toEqual([100, 101])
+  const ps = parseProcesses(
+    '100 1 0.0 1000 01:00 /bin/python\n101 100 2.0 2000 00:30 /bin/python\n102 1 0.0 500 00:20 /bin/bun',
+  )
+  expect(descendants(100, ps)).toEqual([100, 101])
+  expect(descendants(999, ps)).toEqual([])
+})
 
 test('configured log patterns follow the latest instance without changing source identity', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { mkdtemp, writeFile, realpath, rm, utimes } from 'node:fs/promises';
@@ -194,18 +226,19 @@ test('configured log patterns follow the latest instance without changing source
       await monitor.scan(); const next = monitor.snapshot.projects[0].services[0].logs[0];
       console.log(JSON.stringify({ sameId: first.id === next.id, labels: [first.label, next.label], current: monitor.logFiles.get(next.id).path }));
     } finally { await monitor.stop(); await rm(root, { recursive: true, force: true }); }
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  const result = JSON.parse(output);
-  expect(result.sameId).toBe(true);
-  expect(result.labels).toEqual(['worker-old.jsonl', 'worker-new.jsonl']);
-  expect(result.current.endsWith('/worker-new.jsonl')).toBe(true);
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  const result = JSON.parse(output)
+  expect(result.sameId).toBe(true)
+  expect(result.labels).toEqual(['worker-old.jsonl', 'worker-new.jsonl'])
+  expect(result.current.endsWith('/worker-new.jsonl')).toBe(true)
+})
 
 test('autodiscovery groups inherited sockets across a multi-port process tree', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { homedir } from 'node:os';
@@ -223,20 +256,20 @@ test('autodiscovery groups inherited sockets across a multi-port process tree', 
       services: monitor.snapshot.projects.flatMap(p => p.services.map(s => ({ pids: s.pids, ports: s.endpoints.map(e => e.port) }))),
       ports: monitor.snapshot.ports.map(p => p.port)
     }));
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text();
-  const error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text()
+  const error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   expect(JSON.parse(output)).toEqual({
     error: null,
     services: [{ pids: [100, 101, 102], ports: [8048, 9048, 10048] }],
     ports: [8048, 9048, 10048],
-  });
-});
+  })
+})
 
 test('HTTP probes share the selected cadence across projects without delaying resource scans', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     const root = '/tmp/panel-probe-fixture';
@@ -290,18 +323,30 @@ test('HTTP probes share the selected cadence across projects without delaying re
     await scan();
     console.log(JSON.stringify({ states, urls: requests.map(request => request.target) }));
     await monitor.stop();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   expect(JSON.parse(output)).toEqual({
-    states: [[1, 1, 1024, null], [1, 1, 1152, null], [1, 1, 1152, 200], [2, 2, 1152, 200], [3, 2, 1152, null], [3, 2, 1152, 204]],
-    urls: ['http://127.0.0.1:8481/health', 'http://127.0.0.1:8481/health', 'http://127.0.0.1:8481/healthz'],
-  });
-});
+    states: [
+      [1, 1, 1024, null],
+      [1, 1, 1152, null],
+      [1, 1, 1152, 200],
+      [2, 2, 1152, 200],
+      [3, 2, 1152, null],
+      [3, 2, 1152, 204],
+    ],
+    urls: [
+      'http://127.0.0.1:8481/health',
+      'http://127.0.0.1:8481/health',
+      'http://127.0.0.1:8481/healthz',
+    ],
+  })
+})
 
 test('PostgreSQL resident memory replaces RSS in its row and project total without refreshing every scan', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     const project = { id: 'p', name: 'Project', path: '/tmp/panel-probe-fixture', stack: [], services: [
@@ -345,19 +390,24 @@ test('PostgreSQL resident memory replaces RSS in its row and project total witho
     await scan();
     await monitor.stop();
     console.log(JSON.stringify({ requests, results }));
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   expect(JSON.parse(output)).toEqual({
-    requests: [['-p', '100', '-p', '101'], ['-p', '100', '-p', '101'], ['-p', '110', '-p', '111']],
-    results: [1, 1, 2, 2, 3].map(requestCount => [requestCount, 3, 900000, 1048576, 1948576]),
-  });
-});
+    requests: [
+      ['-p', '100', '-p', '101'],
+      ['-p', '100', '-p', '101'],
+      ['-p', '110', '-p', '111'],
+    ],
+    results: [1, 1, 2, 2, 3].map((requestCount) => [requestCount, 3, 900000, 1048576, 1948576]),
+  })
+})
 
 test('collector publishes enriched samples and records failures and recovery', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
-  const store = new URL('../src/store.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
+  const store = new URL('../src/store.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { Store } from ${JSON.stringify(store)};
@@ -382,15 +432,22 @@ test('collector publishes enriched samples and records failures and recovery', a
     fail = false; await monitor.scan();
     console.log(JSON.stringify({ callbacks, preserved, publishedEarly, interval: monitor.snapshot.httpProbeIntervalMs, kinds: store.history(undefined).events.map(e => e.kind).sort() }));
     await monitor.stop(); store.close();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  expect(JSON.parse(output)).toEqual({ callbacks: 3, preserved: true, publishedEarly: false, interval: 30000, kinds: ['monitor_error', 'monitor_recovered'] });
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  expect(JSON.parse(output)).toEqual({
+    callbacks: 3,
+    preserved: true,
+    publishedEarly: false,
+    interval: 30000,
+    kinds: ['monitor_error', 'monitor_recovered'],
+  })
+})
 
 test('excludes work/tasks listeners, portless workers and saved discoveries without excluding sibling paths', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { homedir } from 'node:os';
@@ -407,17 +464,22 @@ test('excludes work/tasks listeners, portless workers and saved discoveries with
     await monitor.scan();
     console.log(JSON.stringify({ error: monitor.snapshot.error, paths: monitor.snapshot.projects.map(project => project.path).sort(), taskPortProject: monitor.snapshot.ports.find(port => port.port === 8481)?.projectId ?? null }));
     await monitor.stop();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  const root = (await import('node:os')).homedir() + '/projects/';
-  expect(JSON.parse(output)).toEqual({ error: null, paths: [root + 'panel-outside-fixture', root + 'work'].sort(), taskPortProject: null });
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  const root = (await import('node:os')).homedir() + '/projects/'
+  expect(JSON.parse(output)).toEqual({
+    error: null,
+    paths: [root + 'panel-outside-fixture', root + 'work'].sort(),
+    taskPortProject: null,
+  })
+})
 
 test('discovers portless workers, preserves identity on restart and excludes tools and owned children', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
-  const store = new URL('../src/store.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
+  const store = new URL('../src/store.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { Store } from ${JSON.stringify(store)};
@@ -470,22 +532,25 @@ test('discovers portless workers, preserves identity on restart and excludes too
       known: store.getConfigs().find(p => p.id === 'known').services.length
     }));
     store.close();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   expect(JSON.parse(output)).toEqual({
     names: ['Known', 'Owned', 'panel-listener-fixture', 'panel-worker-fixture'],
     first: { status: 'running', pids: [100, 101], ports: [], logs: ['worker.log'] },
     restarted: { sameId: true, count: 1, status: 'running', pids: [110, 111], ports: [8482] },
     stopped: { count: 1, status: 'stopped', pids: [] },
-    listener: [[400, 401]], owned: [[300, 301]], known: 1,
-  });
-});
+    listener: [[400, 401]],
+    owned: [[300, 301]],
+    known: 1,
+  })
+})
 
 test('saved discoveries yield to main services without losing an independent process of the same runtime', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
-  const store = new URL('../src/store.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
+  const store = new URL('../src/store.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { Store } from ${JSON.stringify(store)};
@@ -530,21 +595,28 @@ test('saved discoveries yield to main services without losing an independent pro
     }
     console.log(JSON.stringify({ discovered: discovered.length, results }));
     store.close();
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
   const expected = {
-    api: [100, 101], web: [300, 301],
+    api: [100, 101],
+    web: [300, 301],
     extra: [{ pids: [200], cpu: 1, memory: 1024000, ports: [] }],
-    duplicatePids: 0, cpu: 5, memory: 5120000,
-    ports: [[3048, 'known:web'], [8048, 'known:api']],
-  };
-  expect(JSON.parse(output)).toEqual({ discovered: 2, results: [expected, expected] });
-});
+    duplicatePids: 0,
+    cpu: 5,
+    memory: 5120000,
+    ports: [
+      [3048, 'known:web'],
+      [8048, 'known:api'],
+    ],
+  }
+  expect(JSON.parse(output)).toEqual({ discovered: 2, results: [expected, expected] })
+})
 
 test('owned database children get separate metrics across PID and port changes without claiming an independent database', async () => {
-  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname;
+  const scanner = new URL('../src/scanner.ts', import.meta.url).pathname
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { homedir } from 'node:os';
@@ -575,13 +647,24 @@ test('owned database children get separate metrics across PID and port changes w
         duplicatePids: pids.length - new Set(pids).size, totalMemory: project.memoryBytes });
     }
     console.log(JSON.stringify(results));
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
-  const output = await child.stdout.text(), error = await child.stderr.text();
-  expect(await child.exited, error).toBe(0);
-  expect(JSON.parse(output)).toEqual([0, 1, 2].flatMap(phase => Array(2).fill({
-    api: [100, 101], apiMemory: 2048000, mongo: phase < 2 ? [200 + phase] : [], mongoMemory: phase < 2 ? 4194304 : 0,
-    mongoStatus: phase < 2 ? 'listening' : 'stopped', ports: phase < 2 ? [55000 + phase] : [], independent: [300], duplicatePids: 0,
-    totalMemory: phase < 2 ? 8290304 : 4096000,
-  })));
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' })
+  const output = await child.stdout.text(),
+    error = await child.stderr.text()
+  expect(await child.exited, error).toBe(0)
+  expect(JSON.parse(output)).toEqual(
+    [0, 1, 2].flatMap((phase) =>
+      Array(2).fill({
+        api: [100, 101],
+        apiMemory: 2048000,
+        mongo: phase < 2 ? [200 + phase] : [],
+        mongoMemory: phase < 2 ? 4194304 : 0,
+        mongoStatus: phase < 2 ? 'listening' : 'stopped',
+        ports: phase < 2 ? [55000 + phase] : [],
+        independent: [300],
+        duplicatePids: 0,
+        totalMemory: phase < 2 ? 8290304 : 4096000,
+      }),
+    ),
+  )
+})

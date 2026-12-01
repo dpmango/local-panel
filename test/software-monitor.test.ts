@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from 'bun:test'
 
 test('permanent source failures do not postpone the daily full check, including after restart', async () => {
-  const source = new URL('../src/', import.meta.url).pathname;
+  const source = new URL('../src/', import.meta.url).pathname
   const script = `
     import { mock } from 'bun:test';
     import assert from 'node:assert/strict';
@@ -68,14 +68,18 @@ test('permanent source failures do not postpone the daily full check, including 
       assert.equal(monitor.report.local[1].check.updateAt, new Date().toISOString());
     } finally { await monitor.stop(); store.close(); globalThis.Date = NativeDate; }
     console.log('ok');
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  expect({ stdout: stdout.trim(), stderr, code }).toEqual({ stdout: 'ok', stderr: '', code: 0 });
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' })
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  expect({ stdout: stdout.trim(), stderr, code }).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+})
 
 test('new sources resume within the daily cache, stream to every project and preserve earlier CVEs until completion', async () => {
-  const source = new URL('../src/', import.meta.url).pathname;
+  const source = new URL('../src/', import.meta.url).pathname
   const script = `
     import { mock } from 'bun:test';
     import assert from 'node:assert/strict';
@@ -128,8 +132,12 @@ test('new sources resume within the daily cache, stream to every project and pre
     monitor.setNetwork(false); const offline = done(); monitor.refresh(true); await offline;
     assert.equal(targets.length, 2);
     Date.now = originalNow; await monitor.stop(); console.log('ok');
-  `;
-  const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  expect({ stdout: stdout.trim(), stderr, code }).toEqual({ stdout: 'ok', stderr: '', code: 0 });
-});
+  `
+  const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' })
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  expect({ stdout: stdout.trim(), stderr, code }).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+})

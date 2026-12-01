@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite';
-import solid from 'vite-plugin-solid';
+import { defineConfig } from 'vite'
+import solid from 'vite-plugin-solid'
 
 export default defineConfig({
   root: 'web',
@@ -13,4 +13,4 @@ export default defineConfig({
     modulePreload: false,
     rolldownOptions: { output: { entryFileNames: 'app.js', codeSplitting: false } },
   },
-});
+})

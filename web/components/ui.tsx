@@ -1,10 +1,11 @@
-import { t } from '../i18n.ts';
-import { Popover } from '@kobalte/core/popover';
-import type { JSX } from 'solid-js';
-import type { ResourceValue } from '../lib/format.ts';
-import type { Snapshot } from '../types.ts';
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { resourceMetrics } from '../lib/format.ts';
+import { Popover } from '@kobalte/core/popover'
+import type { JSX } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js'
+
+import { t } from '../i18n.ts'
+import type { ResourceValue } from '../lib/format.ts'
+import { resourceMetrics } from '../lib/format.ts'
+import type { Snapshot } from '../types.ts'
 
 const paths: Record<string, string> = {
   'chevron-down': 'm5 8 5 5 5-5',
@@ -21,7 +22,7 @@ const paths: Record<string, string> = {
   refresh: 'M16.5 8A6.7 6.7 0 1 0 17 11m-.5-3V3m0 5h-5',
   more: 'M4 10h.1m5.9 0h.1m5.9 0h.1',
   info: 'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM10 9v4.5m0-7h.01',
-};
+}
 
 export function Icon(props: { name: string }) {
   return (
@@ -34,10 +35,15 @@ export function Icon(props: { name: string }) {
         stroke-linejoin="round"
       />
     </svg>
-  );
+  )
 }
 
-export function PageHeading(props: { id: string; title: string; context?: JSX.Element; children?: JSX.Element }) {
+export function PageHeading(props: {
+  id: string
+  title: string
+  context?: JSX.Element
+  children?: JSX.Element
+}) {
   return (
     <header class="page-heading">
       <div class="heading-title">
@@ -46,20 +52,26 @@ export function PageHeading(props: { id: string; title: string; context?: JSX.El
       </div>
       {props.children}
     </header>
-  );
+  )
 }
 
 export function InfoTip(props: { topic: string; children: JSX.Element }) {
-  const [open, setOpen] = createSignal(false);
-  const label = () => `${t('Подробнее')} · ${props.topic}`;
+  const [open, setOpen] = createSignal(false)
+  const label = () => `${t('Подробнее')} · ${props.topic}`
   createEffect(() => {
-    if (!open()) return;
-    const close = () => setOpen(false);
-    window.addEventListener('hashchange', close);
-    onCleanup(() => window.removeEventListener('hashchange', close));
-  });
+    if (!open()) return
+    const close = () => setOpen(false)
+    window.addEventListener('hashchange', close)
+    onCleanup(() => window.removeEventListener('hashchange', close))
+  })
   return (
-    <Popover open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={8} overflowPadding={12}>
+    <Popover
+      open={open()}
+      onOpenChange={setOpen}
+      placement="bottom-start"
+      gutter={8}
+      overflowPadding={12}
+    >
       <Popover.Trigger class="info-trigger" aria-label={label()}>
         <Icon name="info" />
       </Popover.Trigger>
@@ -70,42 +82,53 @@ export function InfoTip(props: { topic: string; children: JSX.Element }) {
         </Popover.Content>
       </Popover.Portal>
     </Popover>
-  );
+  )
 }
 
 export function createResourceHighlight<Id extends string>() {
-  const [hovered, setHovered] = createSignal<Id | null>(null);
-  const [focused, setFocused] = createSignal<Id | null>(null);
+  const [hovered, setHovered] = createSignal<Id | null>(null)
+  const [focused, setFocused] = createSignal<Id | null>(null)
   return {
     active: () => hovered() ?? focused(),
     hover: (id: Id | null) => setHovered(() => id),
     focus: (id: Id | null) => setFocused(() => id),
-  };
+  }
 }
 
 export function ResourceSegment(props: {
-  percent: number;
-  color: string | undefined;
-  active: boolean;
-  label: string;
-  controls?: string;
-  onHover(active: boolean): void;
-  onFocus(active: boolean): void;
-  onOpen(): void;
+  percent: number
+  color: string | undefined
+  active: boolean
+  label: string
+  controls?: string
+  onHover(active: boolean): void
+  onFocus(active: boolean): void
+  onOpen(): void
 }) {
   return (
-    <button type="button" class="resource-segment" classList={{ 'is-active': props.active }}
+    <button
+      type="button"
+      class="resource-segment"
+      classList={{ 'is-active': props.active }}
       style={{ width: `${props.percent}%`, '--segment-color': props.color }}
-      title={props.label} aria-label={props.label} aria-controls={props.controls}
-      onPointerEnter={() => props.onHover(true)} onPointerLeave={() => props.onHover(false)}
-      onFocus={() => props.onFocus(true)} onBlur={() => props.onFocus(false)}
+      title={props.label}
+      aria-label={props.label}
+      aria-controls={props.controls}
+      onPointerEnter={() => props.onHover(true)}
+      onPointerLeave={() => props.onHover(false)}
+      onFocus={() => props.onFocus(true)}
+      onBlur={() => props.onFocus(false)}
       onClick={() => props.onOpen()}
     />
-  );
+  )
 }
 
-export function ResourceIndicator(props: { value: ResourceValue; snapshot: Snapshot | null; now: number }) {
-  const metrics = createMemo(() => resourceMetrics(props.value, props.snapshot, props.now));
+export function ResourceIndicator(props: {
+  value: ResourceValue
+  snapshot: Snapshot | null
+  now: number
+}) {
+  const metrics = createMemo(() => resourceMetrics(props.value, props.snapshot, props.now))
   return (
     <span
       class="load-indicator"
@@ -155,7 +178,7 @@ export function ResourceIndicator(props: { value: ResourceValue; snapshot: Snaps
         </span>
       </span>
     </span>
-  );
+  )
 }
 
 const projectStates: Record<string, [string, string]> = {
@@ -163,7 +186,7 @@ const projectStates: Record<string, [string, string]> = {
   partial: ['Требует внимания', 'warning'],
   stopped: ['Остановлен', 'error'],
   unknown: ['Нет данных', 'muted'],
-};
+}
 const serviceStates: Record<string, [string, string]> = {
   responding: ['HTTP доступен', 'good'],
   listening: ['Порт открыт', 'quiet'],
@@ -171,28 +194,28 @@ const serviceStates: Record<string, [string, string]> = {
   stopped: ['Выключен', 'muted'],
   unavailable: ['Не отвечает', 'warning'],
   unknown: ['Нет данных', 'muted'],
-};
+}
 
 export function Status(props: { status: string; service?: boolean }) {
   const state = () =>
-    (props.service ? serviceStates : projectStates)[props.status] || projectStates.unknown;
+    (props.service ? serviceStates : projectStates)[props.status] || projectStates.unknown
   return (
     <span class={`project-status tone-${state()[1]}`}>
       <span class="status-dot" />
       {t(state()[0])}
     </span>
-  );
+  )
 }
 
 export function Notice(props: { children?: JSX.Element; error?: boolean }) {
   return (
     <Show when={props.children}>
       <div
-        class={`notice${props.error ? ' notice-error' : ''}`}
+        class={`notice${props.error ? 'notice-error' : ''}`}
         role={props.error ? 'alert' : 'status'}
       >
         {props.children}
       </div>
     </Show>
-  );
+  )
 }
