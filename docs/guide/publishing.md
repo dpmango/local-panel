@@ -22,7 +22,7 @@ Open `http://127.0.0.1:4173/REPOSITORY/`. The default `/` is for a custom domain
 
 ## GitHub Pages
 
-A Pages workflow should install with `bun install --frozen-lockfile`, build with the correct base, and upload only `docs-site/out/`. A deployment workflow and public site must be configured separately.
+In **Settings → Pages**, set the source to **GitHub Actions**. The **Documentation Pages** workflow builds the site with the base path from Pages and publishes `docs-site/out/` on pushes to `main`. You can also run it from the **Actions** tab on `main`.
 
 Never upload `data/`, SQLite, personal config, logs, apps, or process snapshots. Server-only features such as runtime authentication, middleware, and AI chat are not part of the static export.
 

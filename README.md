@@ -4,7 +4,7 @@
 
 A macOS dashboard for the projects running on your Mac. See which process owns a port, which worker is using CPU, and whether an API still answers its health check. Open a project to inspect its logs, resource history, and software versions.
 
-[Getting started](docs/guide/getting-started.md) · [Interface guide](docs/guide/interface.md) · [Versions & CVEs](docs/guide/software.md) · [Русская документация](docs/ru/index.md)
+[Documentation](https://dpmango.github.io/local-panel/) · [Getting started](docs/guide/getting-started.md) · [Interface guide](docs/guide/interface.md) · [Versions & CVEs](docs/guide/software.md) · [Русская документация](https://dpmango.github.io/local-panel/ru/)
 
 For projects running in Docker, see [Docker Compose monitoring](docs/guide/monitoring.md#docker-compose).
 

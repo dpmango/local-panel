@@ -3,10 +3,12 @@ hero:
   text: Local projects, one view.
   tagline: Processes, ports, logs, and a macOS menu bar companion.
   actions:
-    - text: Get started
+    - text: Install Local Panel
       link: /guide/getting-started
     - text: Interface
       link: /guide/interface
+    - text: GitHub
+      link: https://github.com/dpmango/local-panel
 features:
   - title: Projects
     details: Local services and background processes.
