@@ -9,9 +9,16 @@
 
 On wide screens, Overview shows CPU, RAM, and Versions & CVEs in the top row. Hover over a segment to find its project in both charts and rankings. Select the segment or the project name to open its processes. Worker tasks, TCP listeners, and recent events appear below. Expand the attention count in recent events to see current issues and open the affected project.
 
-Screenshots on this page use the [read-only demo workspace](./getting-started.md#try-the-demo).
+Screenshots and video on this page use the [read-only demo workspace](./getting-started.md#try-the-demo).
 
-![Overview showing CPU and RAM rankings for five projects, a failed health check, CVEs, worker tasks, ports, and events](../public/showcase/dashboard.jpg)
+![Overview with CPU, RAM, and CVEs above worker tasks, TCP ports, and recent events. The Needs attention row shows one issue.](../public/showcase/dashboard.jpg)
+
+<details>
+<summary>Overview demo</summary>
+
+[Watch how to open a project with a failed health check from Recent events](../public/showcase/dashboard.mp4)
+
+</details>
 
 ## AI
 

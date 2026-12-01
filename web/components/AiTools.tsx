@@ -132,6 +132,10 @@ function ToolResources(props: { tool: AiToolUsage; fresh: boolean; active: boole
   );
 }
 
+function UsageLoading() {
+  return <p class="ai-usage-empty ai-usage-loading">{t('Считаем расход…')}</p>;
+}
+
 function UsageCard(props: { title: string; period: AiUsagePeriod | null; loading: boolean; previous?: number | null }) {
   const empty = () => !props.period || (
     !props.period.tokens.total && !props.period.costUSD && !props.period.calls && props.previous == null
@@ -146,7 +150,11 @@ function UsageCard(props: { title: string; period: AiUsagePeriod | null; loading
       <h3>{props.title}</h3>
       <Show
         when={!empty() ? props.period : null}
-        fallback={<p class="ai-usage-empty">{props.loading ? t('Считаем расход…') : t('Нет данных за период.')}</p>}
+        fallback={
+          <Show when={props.loading && !props.period} fallback={<p class="ai-usage-empty">{t('Нет данных за период.')}</p>}>
+            <UsageLoading />
+          </Show>
+        }
       >
         {(period) => (
           <>
@@ -204,37 +212,39 @@ function UsagePeriods(props: { value: AiUsagePeriodKey; onChange(value: AiUsageP
   );
 }
 
-function TopModels(props: { period: AiUsagePeriod | null }) {
+function TopModels(props: { period: AiUsagePeriod | null; loading: boolean }) {
   const models = () => props.period?.models ?? [];
   const total = () => props.period?.tokens.total ?? 0;
   return (
-    <Show when={models().length > 0}>
+    <Show when={models().length > 0 || props.loading}>
       <section class="ai-usage-models" aria-label={t('Топ-3 модели по токенам')}>
         <div class="ai-usage-models-heading">
           <h3>{t('Топ-3 модели')}</h3>
-          <span>{t('Доля токенов')}</span>
+          <Show when={!props.loading}><span>{t('Доля токенов')}</span></Show>
         </div>
-        <ul class="ai-usage-model-list">
-          <For each={models()}>
-            {(model) => {
-              const percent = () => share(model.tokens, total());
-              return (
-                <li style={{ '--ai-tool-color': aiToolColor(model.id) }}>
-                  <AiToolIcon id={model.id} />
-                  <div class="ai-usage-model-line">
-                    <span class="ai-usage-model-name" title={model.name}>{model.name}</span>
-                    <span class="ai-usage-model-value" title={model.tokens.toLocaleString(localeTag())}>
-                      {formatTokens(model.tokens)} · {formatCpu(percent())}
+        <Show when={!props.loading} fallback={<UsageLoading />}>
+          <ul class="ai-usage-model-list">
+            <For each={models()}>
+              {(model) => {
+                const percent = () => share(model.tokens, total());
+                return (
+                  <li style={{ '--ai-tool-color': aiToolColor(model.id) }}>
+                    <AiToolIcon id={model.id} />
+                    <div class="ai-usage-model-line">
+                      <span class="ai-usage-model-name" title={model.name}>{model.name}</span>
+                      <span class="ai-usage-model-value" title={model.tokens.toLocaleString(localeTag())}>
+                        {formatTokens(model.tokens)} · {formatCpu(percent())}
+                      </span>
+                    </div>
+                    <span class="ai-usage-model-track" aria-hidden="true">
+                      <span style={{ width: `${percent()}%` }} />
                     </span>
-                  </div>
-                  <span class="ai-usage-model-track" aria-hidden="true">
-                    <span style={{ width: `${percent()}%` }} />
-                  </span>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </Show>
       </section>
     </Show>
   );
@@ -382,9 +392,12 @@ function UsageSection(props: PanelProps) {
   const usagePeriod = () => props.panel.route().usagePeriod;
   const selected = () => report()?.period === usagePeriod() ? report() : null;
   const usage = () => selected()?.usage ?? null;
+  const days = () => report()?.daily ?? [];
   const transportError = () => props.panel.aiUsageError();
-  const loading = () => (!report() || report()?.status === 'loading') && !transportError();
-  const periodLoading = () => loading() || (report()?.period !== usagePeriod() && !transportError());
+  const unavailable = () => report()?.errorCode === 'unavailable';
+  const canLoad = () => !transportError() && !unavailable();
+  const loading = () => canLoad() && (!report() || !!report()?.refreshing);
+  const periodLoading = () => canLoad() && !usage() && (!selected() || selected()?.status === 'loading' || loading());
   const today = createMemo(() => localKey(new Date(props.panel.now())));
   const refreshed = () => selected()?.refreshedAt;
   return (
@@ -395,9 +408,9 @@ function UsageSection(props: PanelProps) {
             <h2 id="ai-usage-title">{t('Расход токенов')}</h2>
             <InfoTip topic={t('Расход токенов')}><p>{t('Стоимость по тарифам API')}</p></InfoTip>
           </div>
-          <span class="ai-usage-source" title={report()?.version ? `codeburn ${report()?.version}` : undefined}>
+          <span class="ai-usage-source" aria-live="polite" title={report()?.version ? `codeburn ${report()?.version}` : undefined}>
             codeburn
-            <Show when={periodLoading() || report()?.refreshing} fallback={
+            <Show when={periodLoading() || loading()} fallback={
               <Show when={refreshed()}>
                 {(at) => <> · <time datetime={at()} aria-label={t('Обновлено в {0}', { '0': formatTime(at()) })}>{formatTime(at(), false)}</time></>}
               </Show>
@@ -406,8 +419,17 @@ function UsageSection(props: PanelProps) {
         </div>
         <UsagePeriods value={usagePeriod()} onChange={(period) => props.panel.setRoute({ usagePeriod: period })} />
       </div>
-      <Show when={report()?.errorCode === 'unavailable'}>
-        <p class="ai-usage-warning" role="status">{t('codeburn не найден. Установите его, чтобы видеть расход токенов и стоимость API.')}</p>
+      <Show when={unavailable()}>
+        <div class="ai-usage-warning">
+          <p role="status">{t('codeburn не найден. Установите его, чтобы видеть расход токенов и стоимость API.')}</p>
+          <div class="ai-usage-install">
+            <code>brew install codeburn</code>
+            <code>npm install -g codeburn</code>
+            <a href="https://github.com/getagentseal/codeburn#sixty-seconds" target="_blank" rel="noopener noreferrer">
+              {t('Инструкция по установке')}
+            </a>
+          </div>
+        </div>
       </Show>
       <Show when={report()?.errorCode === 'failed' || transportError()}>
         <p class="ai-usage-warning" role="status">{t('Не удалось получить статистику codeburn. Повторим автоматически.')}</p>
@@ -420,45 +442,62 @@ function UsageSection(props: PanelProps) {
           {t('Обновите codeburn до 0.9.28: версия {0} не читает сессии DeepSeek Harness v4.', { '0': report()?.version ?? '—' })}
         </p>
       </Show>
-      <div class="ai-usage-overview">
-        <div class="ai-usage-periods">
-          <UsageCard title={t('Сегодня')} period={report()?.today ?? null} loading={loading() || !!report()?.refreshing} />
-          <UsageCard title={periodLabel(usagePeriod())} period={usage()} loading={periodLoading()} previous={selected()?.previousTokens} />
+      <Show when={!unavailable() || report()?.today || usage()}>
+        <div class="ai-usage-overview">
+          <div class="ai-usage-periods">
+            <UsageCard title={t('Сегодня')} period={report()?.today ?? null} loading={loading()} />
+            <UsageCard title={periodLabel(usagePeriod())} period={usage()} loading={periodLoading()} previous={selected()?.previousTokens} />
+          </div>
+          <TopModels period={usage()} loading={periodLoading()} />
         </div>
-        <TopModels period={usage()} />
-      </div>
-      <div class="ai-usage-details">
-        <DailyTokens days={report()?.daily ?? []} today={today()} />
-        <Show when={(usage()?.tools.length ?? 0) > 0}>
-          <section class="ai-usage-by-tool" aria-labelledby="ai-usage-by-tool">
-            <h3 id="ai-usage-by-tool">{t('По инструментам')}</h3>
-            <table class="ai-usage-table" aria-labelledby="ai-usage-by-tool">
-              <thead>
-                <tr>
-                  <th scope="col">{t('Инструмент')}</th>
-                  <th scope="col">{t('Токены')}</th>
-                  <th scope="col">{t('Вызовы')}</th>
-                  <th scope="col">{t('API-эквивалент')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={usage()!.tools}>
-                  {(tool) => (
-                    <tr>
-                      <th scope="row">
-                        <span class="ai-tool-name"><AiToolIcon id={tool.id} /><span>{tool.name}</span></span>
-                      </th>
-                      <td title={tool.tokens.toLocaleString(localeTag())}>{formatTokens(tool.tokens)}</td>
-                      <td>{tool.calls.toLocaleString(localeTag())}</td>
-                      <td>{formatUsd(tool.costUSD)}</td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </section>
-        </Show>
-      </div>
+      </Show>
+      <Show when={days().length || loading() || periodLoading() || usage()?.tools.length}>
+        <div class="ai-usage-details">
+          <Show when={days().length} fallback={
+            <Show when={loading()}>
+              <section class="ai-usage-daily">
+                <h3>{t('Токены по дням')}</h3>
+                <UsageLoading />
+              </section>
+            </Show>
+          }>
+            <DailyTokens days={days()} today={today()} />
+          </Show>
+          <Show when={usage()?.tools.length || periodLoading()}>
+            <section class="ai-usage-by-tool" aria-labelledby="ai-usage-by-tool">
+              <h3 id="ai-usage-by-tool">{t('По инструментам')}</h3>
+              <Show when={usage()?.tools} fallback={<UsageLoading />}>
+                {(tools) => (
+                  <table class="ai-usage-table" aria-labelledby="ai-usage-by-tool">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('Инструмент')}</th>
+                        <th scope="col">{t('Токены')}</th>
+                        <th scope="col">{t('Вызовы')}</th>
+                        <th scope="col">{t('API-эквивалент')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={tools()}>
+                        {(tool) => (
+                          <tr>
+                            <th scope="row">
+                              <span class="ai-tool-name"><AiToolIcon id={tool.id} /><span>{tool.name}</span></span>
+                            </th>
+                            <td title={tool.tokens.toLocaleString(localeTag())}>{formatTokens(tool.tokens)}</td>
+                            <td>{tool.calls.toLocaleString(localeTag())}</td>
+                            <td>{formatUsd(tool.costUSD)}</td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                )}
+              </Show>
+            </section>
+          </Show>
+        </div>
+      </Show>
     </section>
   );
 }

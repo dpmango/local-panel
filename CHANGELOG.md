@@ -7,6 +7,7 @@ Dates below record local development. The first public GitHub release is pending
 ### 2026-12-01
 
 - Preview the menu bar indicator against current project load while adjusting CPU and RAM scales in Settings.
+- See which AI usage panels are loading and how to install CodeBurn when it is missing.
 
 ### 2026-11-29
 

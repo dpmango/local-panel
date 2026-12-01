@@ -28,7 +28,7 @@ Settings and history stay in a local SQLite database. Online version and CVE che
 
 The screenshots show the development version of the panel with the read-only demo workspace. After building, run `bun run demo` and open [127.0.0.1:8481](http://127.0.0.1:8481) to explore the same five fictional projects interactively. The demo uses sample processes, logs, charts, and CVE results with no scanning or online checks.
 
-**Overview.** Compare CPU and RAM across projects, then open a project, a failed check, or a CVE filter from the dashboard.
+**Overview.** Compare CPU and RAM across projects, then open a project, a failed check, or a CVE filter from the dashboard. [Video](docs/public/showcase/dashboard.mp4)
 
 ![Overview with five projects, CPU and RAM rankings, a failed health check, and worker and CVE summaries](docs/public/showcase/dashboard.jpg)
 

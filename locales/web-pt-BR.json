@@ -41,6 +41,7 @@
   "Экономия: {0}": "Economia: {0}",
   "По инструментам": "Por ferramenta",
   "codeburn не найден. Установите его, чтобы видеть расход токенов и стоимость API.": "codeburn não encontrado. Instale-o para ver o consumo de tokens e o custo de API.",
+  "Инструкция по установке": "Guia de instalação",
   "Не удалось получить статистику codeburn. Повторим автоматически.": "Não foi possível carregar as estatísticas do codeburn. Nova tentativa automática.",
   "codeburn не ответил вовремя. Повторим автоматически.": "O codeburn não respondeu a tempo. Nova tentativa automática.",
   "Обновите codeburn до 0.9.28: версия {0} не читает сессии DeepSeek Harness v4.": "Atualize o codeburn para 0.9.28: a versão {0} não consegue ler sessões v4 do DeepSeek Harness.",

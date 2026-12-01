@@ -22,7 +22,9 @@ export default async function Page({ params }: { params: Promise<{ slug?: string
   const DocLink = createRelativeLink(source, page, ({ href, children, ...props }) => {
     if (href?.startsWith('../public/showcase/') && href.endsWith('.mp4')) {
       const src = `${process.env.DOCS_BASE}/${href.slice('../public/'.length)}`;
-      return <video controls preload="metadata" width={480} className="max-w-full rounded-lg" src={src}
+      const overview = href.endsWith('/dashboard.mp4');
+      return <video controls playsInline preload="metadata" width={overview ? 960 : 480} className="max-w-full rounded-lg" src={src}
+        poster={overview ? `${process.env.DOCS_BASE}/showcase/dashboard.jpg` : undefined}
         aria-label={typeof children === 'string' ? children : undefined}>
         <a href={src}>{children}</a>
       </video>;
