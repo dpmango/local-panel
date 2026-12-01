@@ -15,14 +15,15 @@ struct PanelMenuView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(20)
+            header.padding(.horizontal, 22).padding(.vertical, 16)
+            Divider().padding(.horizontal, 22)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
                     if let notice = store.notice {
                         Label(notice, systemImage: "exclamationmark.circle")
                             .font(.callout).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
                     }
                     if store.fresh, !store.issues.isEmpty { issues }
                     if projects.isEmpty {
@@ -52,7 +53,7 @@ struct PanelMenuView: View {
                                         }
                                     }.disclosureGroupStyle(PanelDisclosureStyle(details: true)).font(.caption).padding(.top, 8)
                                 }
-                            }.padding(10).background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                            }.padding(10).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
                                 .padding(.leading, 14).padding(.top, 4)
                         } label: {
                             projectLabel(project)
@@ -60,34 +61,40 @@ struct PanelMenuView: View {
                         .disclosureGroupStyle(PanelDisclosureStyle())
                     }
                     Text(panelMenuLegend(store.snapshot?.menuScale ?? .standard))
-                        .font(.caption).foregroundStyle(.secondary)
-                }.padding(.horizontal, 20).padding(.bottom, 16)
+                        .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                }.padding(.horizontal, 22).padding(.vertical, 12)
             }
+            Divider().padding(.horizontal, 22)
             HStack {
                 Button(panelText("Открыть панель"), systemImage: "arrow.up.right.square") {
                     NSWorkspace.shared.open(URL(string: "http://127.0.0.1:8480/")!)
                 }
+                .buttonStyle(.bordered)
                 Spacer()
-                Button(panelText("Выйти")) { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
-            }.buttonStyle(.borderless).font(.callout).padding(18)
+                Button(panelText("Выйти")) { NSApplication.shared.terminate(nil) }
+                    .buttonStyle(.borderless).keyboardShortcut("q")
+            }.font(.callout).padding(.horizontal, 22).padding(.vertical, 12)
         }
         .frame(width: 480, height: 640)
-        .modifier(PanelGlassSurface())
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(panelText("Проекты")).font(.title3.weight(.semibold))
                     Text(panelText("Наблюдение: \(panelAge(store.snapshot?.scannedAt, now: store.now))"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                HStack(spacing: 4) {
-                    headerButton(panelText("Работающие проекты"), icon: "play.circle", selected: projectFilter == .active) { projectFilter = .active }
-                    headerButton(panelText("Все проекты, включая архив"), icon: "square.grid.2x2", selected: projectFilter == .all) { projectFilter = .all }
-                    headerButton(panelText("Только избранные"), icon: favoritesOnly ? "star.fill" : "star", selected: favoritesOnly) { favoritesOnly.toggle() }
+                HStack(spacing: 6) {
+                    HStack(spacing: 1) {
+                        headerButton(panelText("Работающие проекты"), icon: "play.circle", selected: projectFilter == .active) { projectFilter = .active }
+                        headerButton(panelText("Все проекты, включая архив"), icon: "square.grid.2x2", selected: projectFilter == .all) { projectFilter = .all }
+                        headerButton(panelText("Только избранные"), icon: favoritesOnly ? "star.fill" : "star", selected: favoritesOnly) { favoritesOnly.toggle() }
+                    }
+                    .padding(3)
+                    .background(.primary.opacity(0.055), in: Capsule())
                     headerButton(panelText("Обновить сводку"), icon: "arrow.clockwise") { store.refresh() }
                         .disabled(store.refreshing).keyboardShortcut("r")
                 }.accessibilityElement(children: .contain).accessibilityLabel(panelText("Фильтры проектов и обновление"))
@@ -109,11 +116,15 @@ struct PanelMenuView: View {
     }
 
     private func headerButton(_ title: String, icon: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 14)).frame(width: 28, height: 28) }
-            .buttonStyle(.borderless)
-            .foregroundStyle(selected ? Color.accentColor : .secondary)
-            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7))
-            .help(title).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 14, weight: .medium))
+                .frame(width: 29, height: 29)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(selected ? .primary : .secondary)
+        .background(.primary.opacity(selected ? 0.14 : 0), in: Circle())
+        .help(title).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var issues: some View {
@@ -127,7 +138,7 @@ struct PanelMenuView: View {
                 Button(showAllIssues ? panelText("Свернуть") : panelText("Показать все")) { showAllIssues.toggle() }.buttonStyle(.borderless)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func projectLabel(_ project: PanelProject) -> some View {
@@ -217,19 +228,6 @@ private struct PanelResources: View {
                 Circle().trim(from: 0, to: scale.fraction).stroke(color, lineWidth: 2).rotationEffect(.degrees(-90))
             }
         }.frame(width: diameter, height: diameter)
-    }
-}
-
-private struct PanelGlassSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @ViewBuilder func body(content: Content) -> some View {
-        if reduceTransparency {
-            content.background(Color(nsColor: .windowBackgroundColor))
-        } else if #available(macOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
-        } else {
-            content.background(.regularMaterial)
-        }
     }
 }
 

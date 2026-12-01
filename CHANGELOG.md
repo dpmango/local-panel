@@ -10,6 +10,7 @@ Dates below record local development. The first public GitHub release is pending
 - Resource collection survives disappearing listeners. History uses valid samples during gaps and retries rolled-back writes without skipping measurements.
 
 - Preview the menu bar indicator against current project load while adjusting CPU and RAM scales in Settings.
+- The macOS menu has a lighter system backdrop, grouped project filters, and a clearer selection highlight.
 - See which AI usage panels are loading and how to install CodeBurn when it is missing.
 
 ### 2026-11-29
