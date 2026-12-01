@@ -329,8 +329,8 @@ export class Monitor {
   }
 
   private discoveryRequested = false;
-  private discovery?: { at: number; socketText: string; argsText: string; launchd: (readonly [string, number])[]; files: Map<number, Files>; compose: ComposeObservation[] };
-  constructor(public config: ProjectConfig[], private onSnapshot?: (snapshot: Snapshot, config: ProjectConfig[]) => Promise<void>, intervalMs: MonitoringInterval = DEFAULT_MONITORING_INTERVAL_MS, private readonly projectsRoot = DEFAULT_PROJECTS_ROOT) { this.snapshot.intervalMs = intervalMs; }
+  private discovery?: { at: number; listeners: (Listener & { executable: string })[]; argsText: string; launchd: (readonly [string, number])[]; files: Map<number, Files>; compose: ComposeObservation[] };
+  constructor(public config: ProjectConfig[], private onSnapshot?: (snapshot: Snapshot, config: ProjectConfig[]) => Promise<void | false>, intervalMs: MonitoringInterval = DEFAULT_MONITORING_INTERVAL_MS, private readonly projectsRoot = DEFAULT_PROJECTS_ROOT) { this.snapshot.intervalMs = intervalMs; }
 
   private schedule() { this.timer = setInterval(() => void this.scan(false), this.snapshot.intervalMs); }
   start() { void this.scan(); this.schedule(); }
@@ -401,7 +401,7 @@ export class Monitor {
       const now = Date.now(), cached = this.discovery;
       const discover = forceDiscovery || !cached || now < cached.at || now - cached.at >= DISCOVERY_INTERVAL_MS;
       const [socketText, psText, argsText, launchd, freshCompose] = await Promise.all([
-        discover ? command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]) : cached!.socketText,
+        discover ? command(['/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], [0, 1]) : null,
         command(['/bin/ps', '-axo', 'pid=,ppid=,pcpu=,rss=,etime=,comm=']),
         discover ? command(['/bin/ps', '-axo', 'pid=,args=']) : cached!.argsText,
         discover ? Promise.all(labels.map(async label => {
@@ -413,8 +413,13 @@ export class Monitor {
       const compose = freshCompose ?? (cached?.compose ?? []).map(container => ({
         ...container, state: 'unknown' as const, health: null, publishedTcp: [],
       }));
-      const listeners = parseListeners(socketText);
       const processes = parseProcesses(psText);
+      const listeners = socketText === null
+        ? cached!.listeners.filter(listener => processes.get(listener.pid)?.executable === listener.executable)
+        : parseListeners(socketText).flatMap(listener => {
+            const proc = processes.get(listener.pid);
+            return proc ? [{ ...listener, executable: proc.executable }] : [];
+          });
       const args = new Map(argsText.split('\n').flatMap(line => {
         const match = line.trim().match(/^(\d+)\s+(.+)$/);
         return match ? [[Number(match[1]), match[2]!] as const] : [];
@@ -427,7 +432,7 @@ export class Monitor {
       const launchPids = new Map(launchd);
       const ids = [...new Set([...listeners.map(l => l.pid), ...backgroundPids, ...[...tasks.keys(), ...launchPids.values()].flatMap(pid => descendants(pid, processes))])].filter(Boolean);
       const files = discover ? (ids.length ? parseFiles(await command(['/usr/sbin/lsof', '-a', '-u', String(process.getuid!()), '-p', ids.join(','), '-d', 'cwd,1,2', '-Fpfnt'], [0, 1])) : new Map<number, Files>()) : cached!.files;
-      if (discover) this.discovery = { at: now, socketText, argsText, launchd, files, compose };
+      if (discover) this.discovery = { at: now, listeners, argsText, launchd, files, compose };
       const taskGroups = new Map<string, { cwd: string; name: string; runtime: string; pids: number[] }>();
       const taskPids = new Set<number>();
       for (const proc of processes.values()) {
@@ -678,7 +683,10 @@ export class Monitor {
         ...group, id: group.id === 'core' ? 'codex' as const : group.id,
       })) ?? [];
       const next: Snapshot = { scannedAt: new Date().toISOString(), intervalMs: this.snapshot.intervalMs, httpProbeIntervalMs: this.snapshot.httpProbeIntervalMs, scanning: false, error: null, projects, ports: [...portGroups.values()].sort((a, b) => a.port - b.port), host: this.snapshot.host, chatgpt, aiTools };
-      if (this.onSnapshot) await this.onSnapshot(next, configUsed);
+      if (this.config !== configUsed || (await this.onSnapshot?.(next, configUsed)) === false) {
+        this.snapshot.scanning = false;
+        return;
+      }
       next.intervalMs = this.snapshot.intervalMs;
       next.httpProbeIntervalMs = this.snapshot.httpProbeIntervalMs;
       this.logFiles = logFiles;

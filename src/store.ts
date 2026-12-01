@@ -92,7 +92,7 @@ export class Store {
   }
   private bump() { this.setMeta('revision', String(Number(this.meta('revision') ?? 0) + 1)); }
   private checkRevision(revision: number) {
-    if (!Number.isSafeInteger(revision) || revision !== Number(this.meta('revision'))) throw new PanelError('Настройки уже изменились. Обнови список проектов и повтори изменение.', 409);
+    if (!Number.isSafeInteger(revision) || revision !== Number(this.meta('revision'))) throw new PanelError('Настройки уже изменились. Обнови список проектов и повтори изменение.', 409, 'revision_conflict');
   }
   get historySince(): string | null { return this.meta('history_since'); }
   getSoftwareState(): import('./software-types.ts').SoftwareReport | null { const value = this.meta('software'); return value ? JSON.parse(value) : null; }
@@ -148,17 +148,19 @@ export class Store {
     return this.getRegistry();
   }
 
-  async saveProject(input: unknown, revision: number, beforeCommit?: () => void): Promise<Registry> {
+  async saveProject(input: unknown, revision: number, options: { beforeCommit?: () => void; createOnly?: boolean } = {}): Promise<Registry> {
     const project = await validateProject(input, this.projectsRoot);
     this.db.transaction(() => {
-      beforeCommit?.();
+      options.beforeCommit?.();
       this.checkRevision(revision);
-      for (const other of this.getConfigs().filter(p => p.id !== project.id)) {
+      const configs = this.getConfigs();
+      const previous = configs.find(p => p.id === project.id);
+      if (options.createOnly && previous) throw new PanelError('Этот ID проекта уже используется', 409);
+      for (const other of configs.filter(p => p.id !== project.id)) {
         if (other.path === project.path) throw new PanelError('Эта папка уже добавлена в панель', 409);
         const labels = new Set(other.services.map(s => s.launchd).filter(Boolean));
         if (project.services.some(s => s.launchd && labels.has(s.launchd))) throw new PanelError('Этот LaunchAgent уже связан с другим проектом', 409);
       }
-      const previous = this.getConfigs().find(p => p.id === project.id);
       for (const service of project.services) {
         if (service.kind !== 'discovered') continue;
         const before = previous?.services.find(item => item.id === service.id);
@@ -247,15 +249,15 @@ export class Store {
   }
 
   record(snapshot: Snapshot, now = Date.now()): void {
-    this.db.transaction(() => {
+    if (!snapshot.error && !snapshot.scannedAt) return;
+    const sampled: string[] = [], seen: string[] = [];
+    const baseline = this.db.transaction(() => {
       if (snapshot.error) {
         if (snapshot.error !== this.collectorError) this.addEvent({ kind: 'monitor_error', level: 'error', message: snapshot.error }, now);
-        this.collectorError = snapshot.error; this.setMeta('collector_error', snapshot.error);
-        this.prune(now); return;
+        this.setMeta('collector_error', snapshot.error);
+        this.prune(now); return this.baseline;
       }
-      if (!snapshot.scannedAt) return;
       if (this.collectorError) this.addEvent({ kind: 'monitor_recovered', level: 'info', message: 'Сбор состояния восстановлен' }, now);
-      this.collectorError = null;
       this.db.query('DELETE FROM meta WHERE key=?').run('collector_error');
       if (!this.historySince) this.setMeta('history_since', new Date(now).toISOString());
       this.discoveries(snapshot, now);
@@ -263,7 +265,8 @@ export class Store {
       for (const project of snapshot.projects) {
         const resourcesKnown = hasHostResourceData(project);
         if (resourcesKnown) this.recordPeaks(project.id, project.cpuPercent, project.memoryBytes, now);
-        if (projectHasWorkloads(project)) this.lastSeen.set(project.id, now);
+        const active = projectHasWorkloads(project);
+        if (active) seen.push(project.id);
         for (const service of project.services) {
           next.services[service.id] = { projectId: project.id, name: service.name, status: service.status, pid: service.pids[0] ?? null, ports: JSON.stringify(service.endpoints.map(e => [e.port, [...e.addresses].sort()]).sort((a, b) => Number(a[0]) - Number(b[0]))) };
           for (const issue of service.issues ?? []) next.issues[issue.id] = { projectId: project.id, serviceId: service.id, level: issue.level, message: issue.message, since: issue.since };
@@ -275,8 +278,8 @@ export class Store {
           for (const service of project.services.filter(service => service.workerTasks)) {
             this.db.query('INSERT OR IGNORE INTO worker_samples(project_id,service_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?,?)').run(project.id, service.id, service.name, now, service.cpuPercent, service.memoryBytes, service.status);
           }
-          this.lastSample.set(project.id, now);
-          this.db.query('UPDATE projects SET last_seen=? WHERE id=?').run(this.lastSeen.get(project.id) ?? null, project.id);
+          sampled.push(project.id);
+          this.db.query('UPDATE projects SET last_seen=? WHERE id=?').run(active ? now : this.lastSeen.get(project.id) ?? null, project.id);
         }
       }
       const resumed = !!next.resumedAt && next.resumedAt !== this.baseline?.resumedAt;
@@ -294,9 +297,13 @@ export class Store {
       }
       const encoded = JSON.stringify(next);
       if (encoded !== JSON.stringify(this.baseline)) this.setMeta('baseline', encoded);
-      this.baseline = next;
       this.prune(now);
+      return next;
     })();
+    this.collectorError = snapshot.error;
+    this.baseline = baseline;
+    for (const id of sampled) this.lastSample.set(id, now);
+    for (const id of seen) this.lastSeen.set(id, now);
   }
 
   private prune(now: number) {
@@ -317,13 +324,13 @@ export class Store {
       const scope = serviceId ? 'project_id=? AND service_id=?' : 'project_id=?';
       const latestScope = serviceId ? 'latest.project_id=? AND latest.service_id=?' : 'latest.project_id=?';
       const ids = serviceId ? [projectId, serviceId] : [projectId];
-      const cpu = serviceId ? "CASE WHEN status<>'unknown' THEN cpu END" : 'cpu';
-      const memory = serviceId ? "CASE WHEN status<>'unknown' THEN memory END" : 'memory';
-      const groups = serviceId ? '' : `, COUNT(*) AS sample_count, COUNT(main_cpu) AS group_count,
+      const cpu = "CASE WHEN status<>'unknown' THEN cpu END";
+      const memory = "CASE WHEN status<>'unknown' THEN memory END";
+      const groups = serviceId ? '' : `, COUNT(${cpu}) AS sample_count, COUNT(main_cpu) AS group_count,
         AVG(main_cpu) AS main_cpu, AVG(main_memory) AS main_memory, MAX(main_cpu) AS main_cpu_max, MAX(main_memory) AS main_memory_max,
         AVG(background_cpu) AS background_cpu, AVG(background_memory) AS background_memory, MAX(background_cpu) AS background_cpu_max, MAX(background_memory) AS background_memory_max`;
       const rows = this.db.query(`WITH buckets AS (
-        SELECT (at / ?) * ? AS at, AVG(${cpu}) AS cpu, AVG(${memory}) AS memory, MAX(${cpu}) AS cpu_max, MAX(${memory}) AS memory_max, MAX(name) AS name, MAX(at) AS latest_at${groups}
+        SELECT (at / ?) * ? AS at, AVG(${cpu}) AS cpu, AVG(${memory}) AS memory, MAX(${cpu}) AS cpu_max, MAX(${memory}) AS memory_max, MAX(name) AS name, COALESCE(MAX(CASE WHEN status<>'unknown' THEN at END), MAX(at)) AS latest_at${groups}
         FROM ${table} WHERE ${scope} AND at>=? AND at<=? GROUP BY at / ?
       ) SELECT buckets.*, latest.status FROM buckets
         JOIN ${table} latest ON ${latestScope} AND latest.at=buckets.latest_at ORDER BY buckets.at`).all(bucketMs, bucketMs, ...ids, from, to, bucketMs, ...ids) as any[];
@@ -331,7 +338,7 @@ export class Store {
       const name = (serviceId ? project?.services.find(s => `${projectId}:${s.id}` === serviceId)?.name : project?.name) ?? rows.at(-1)?.name ?? serviceId ?? projectId;
       series.push({ projectId, ...(serviceId ? { serviceId } : {}), name, peaks: serviceId ? null : this.resourcePeaks(projectId), points: rows.map(r => ({
         at: new Date(r.at).toISOString(), cpuPercent: Math.round(r.cpu * 10) / 10, memoryBytes: Math.round(r.memory), maxCpuPercent: r.cpu_max, maxMemoryBytes: r.memory_max, status: r.status,
-        ...(!serviceId && r.group_count === r.sample_count ? { groups: {
+        ...(!serviceId && r.sample_count > 0 && r.group_count === r.sample_count ? { groups: {
           main: { cpuPercent: Math.round(r.main_cpu * 10) / 10, memoryBytes: Math.round(r.main_memory), maxCpuPercent: r.main_cpu_max, maxMemoryBytes: r.main_memory_max },
           background: { cpuPercent: Math.round(r.background_cpu * 10) / 10, memoryBytes: Math.round(r.background_memory), maxCpuPercent: r.background_cpu_max, maxMemoryBytes: r.background_memory_max },
         } } : {}),

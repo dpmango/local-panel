@@ -135,7 +135,7 @@
   "перемещён в архив": "foi arquivado",
   "возвращён из архива": "foi restaurado do arquivo",
   "Настройки «{0}» сохранены. Команды не выполнялись.": "Configurações de “{0}” salvas. Nenhum comando foi executado.",
-  "Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.": "O catálogo mudou em outra aba. Os campos foram preservados e a revisão atualizada. Carregue a configuração atual ou revise os campos antes de salvar sua versão novamente.",
+  "Каталог изменился. Загрузите актуальную карточку перед сохранением.": "O catálogo mudou. Recarregue o projeto antes de salvar.",
   "Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.": "O catálogo mudou em outra aba. Lista atualizada; a ação não foi repetida.",
   "Не удалось сохранить настройки.": "Não foi possível salvar as configurações.",
   "Удалить настройку «{0}»?": "Excluir configuração de “{0}”?",

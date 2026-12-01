@@ -133,6 +133,8 @@ export function createPanel(): Panel {
             : t("Запрос не выполнен: HTTP {0}.", {"0": response.status})
       );
       error.status = response.status;
+      if (typeof result === 'object' && result && 'code' in result && result.code === 'revision_conflict')
+        error.revisionConflict = true;
       throw error;
     }
     return result as ApiResult<Path>;
@@ -286,18 +288,6 @@ export function createPanel(): Panel {
         (project) => project.id === router.route().projectId && !project.hidden
       ) || null
   );
-
-  createEffect(() => {
-    const route = router.route();
-    if (
-      route.view === 'history' &&
-      route.projectId &&
-      data.snapshot?.scannedAt &&
-      !data.snapshot.error &&
-      !data.snapshot.projects.some((project) => project.id === route.projectId)
-    )
-      router.setRoute({ projectId: '', serviceId: '', sourceId: '' }, { replace: true });
-  });
 
   createEffect(() => {
     const route = router.route();

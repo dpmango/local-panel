@@ -2,10 +2,11 @@ import { homedir } from 'node:os';
 import { isAbsolute, dirname, basename, resolve, sep } from 'node:path';
 import { realpath, stat } from 'node:fs/promises';
 import { PanelError } from './errors.ts';
+import { PROJECT_ID_PATTERN } from './types.ts';
 import type { ActivityConfig, Expected, ProjectConfig, ServiceConfig } from './types.ts';
 
 const EXPECTED = new Set<Expected>(['running', 'stopped', 'manual']);
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG = new RegExp(`^${PROJECT_ID_PATTERN}$`);
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function object(value: unknown, message: string): Record<string, unknown> {

@@ -1,3 +1,4 @@
+export { PROJECT_ID_PATTERN } from '../src/types.ts';
 import { t } from "./i18n.ts";
 import type { Accessor } from 'solid-js';
 import type {
@@ -183,6 +184,7 @@ export type PanelProps = { panel: Panel };
 export class ApiError extends Error {
   status?: number;
   unknown = false;
+  revisionConflict = false;
 }
 
 export function errorMessage(error: unknown, fallback = t("Не удалось выполнить запрос.")): string {

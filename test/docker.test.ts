@@ -58,6 +58,10 @@ CONTAINERS
     Bun.spawn = new Proxy(spawn, {
       apply(target, receiver, args) {
         const command: unknown = args[0];
+        if (Array.isArray(command) && command[0] === '/bin/ps' && command.includes('pid=,ppid=,pcpu=,rss=,etime=,comm=')) {
+          const proxy = '2000000 1 0 1024 01:00 /Applications/Docker.app/Contents/MacOS/com.docker.backend';
+          return Reflect.apply(target, receiver, [['/usr/bin/printf', '%s', proxy], ...args.slice(1)]);
+        }
         if (Array.isArray(command) && command[0] === '/usr/sbin/lsof' && command.includes('-sTCP:LISTEN')) {
           const listeners = 'p2000000\nccom.docker.backend\nn127.0.0.1:8080\nn127.0.0.2:8080\n';
           return Reflect.apply(target, receiver, [['/usr/bin/printf', '%s', listeners], ...args.slice(1)]);

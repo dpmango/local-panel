@@ -78,6 +78,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
         if (pc && sc) service.control = await controls.describe(pc, sc);
       }
     }
+    if (config !== monitor.config) return false;
     store.record(snapshot);
     void notifications.observe(snapshot);
     snapshot.projectOrder = store.getProjectOrder();
@@ -138,8 +139,11 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
           }
           if (request.method === 'PUT' && url.pathname === '/api/projects') {
             if (controls.busy(input?.project?.id)) throw new PanelError('Дождись завершения операции с проектом', 409);
-            const registry = await store.saveProject(input?.project, input?.revision, () => {
-              if (controls.busy(input?.project?.id)) throw new PanelError('Дождись завершения операции с проектом', 409);
+            const registry = await store.saveProject(input?.project, input?.revision, {
+              createOnly: input?.createOnly === true,
+              beforeCommit() {
+                if (controls.busy(input?.project?.id)) throw new PanelError('Дождись завершения операции с проектом', 409);
+              },
             });
             refresh(); return json(registry);
           }
@@ -154,7 +158,7 @@ export async function startServer(port = 8480, options: { dbPath?: string; seed?
             refresh(); return json(result);
           }
           return json({ error: 'Не найдено' }, 404);
-        } catch (error) { return json({ error: error instanceof PanelError ? error.message : 'Не удалось применить действие' }, error instanceof PanelError ? error.status : 500); }
+        } catch (error) { return error instanceof PanelError ? json({ error: error.message, code: error.code }, error.status) : json({ error: 'Не удалось применить действие' }, 500); }
       }
       if (url.pathname === '/health') return json({ ok: true, name: 'Local Panel', version });
       if (url.pathname === '/api/session') return json({ csrfToken, version });

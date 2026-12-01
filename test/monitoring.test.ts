@@ -91,7 +91,7 @@ test('fast samples reuse discovery for ten seconds and changing interval replace
   const fixture = `
     import { Monitor } from ${JSON.stringify(scanner)};
     import { homedir } from 'node:os';
-    let now = 100000, cpu = 1, metrics = 0, discovery = 0, addedPort = false;
+    let now = 100000, cpu = 1, metrics = 0, discovery = 0, addedPort = false, listenerGone = false;
     Date.now = () => now;
     const timers = new Map();
     globalThis.setInterval = (fn, ms) => { const timer = {}; timers.set(timer, { fn, ms }); return timer; };
@@ -101,6 +101,7 @@ test('fast samples reuse discovery for ten seconds and changing interval replace
       let output;
       if (args[0] === '/bin/ps') {
         if (args.includes('pid=,args=')) output = '100 bun server.ts\\n';
+        else if (listenerGone) { metrics++; output = ''; }
         else { metrics++; output = '100 1 ' + cpu + ' 2048 00:30 /usr/local/bin/bun\\n'; }
       } else if (args[0] === '/bin/launchctl') output = 'pid = 100';
       else if (args.includes('-iTCP')) { discovery++; output = 'p100\\ncbun\\nn127.0.0.1:8481\\n' + (addedPort ? 'n127.0.0.1:9999\\n' : ''); }
@@ -130,8 +131,16 @@ test('fast samples reuse discovery for ten seconds and changing interval replace
     const queued = discovery;
     await monitor.scan();
     const forced = discovery;
+    listenerGone = true;
+    await monitor.scan(false);
+    const stalePorts = monitor.snapshot.ports.length;
+    const previous = monitor.snapshot;
+    const staleScan = monitor.scan();
+    monitor.config = [];
+    await staleScan;
+    const discarded = previous === monitor.snapshot && !monitor.snapshot.scanning;
     await monitor.stop();
-    console.log(JSON.stringify({ initialTimer, activeTimers, sameTimer, interval, before, after, queued, forced, shared, remainingTimers: timers.size, error: monitor.snapshot.error }));
+    console.log(JSON.stringify({ initialTimer, activeTimers, sameTimer, interval, before, after, queued, forced, shared, stalePorts, discarded, remainingTimers: timers.size, error: monitor.snapshot.error }));
   `;
   const child = Bun.spawn([process.execPath, '--eval', fixture], { stdout: 'pipe', stderr: 'pipe' });
   const output = await child.stdout.text(), error = await child.stderr.text();
@@ -146,6 +155,8 @@ test('fast samples reuse discovery for ten seconds and changing interval replace
   expect(result.after).toEqual({ metrics: 11, discovery: 2, ports: [8481, 9999] });
   expect(result.queued).toBe(3);
   expect(result.forced).toBe(4);
+  expect(result.stalePorts).toBe(0);
+  expect(result.discarded).toBe(true);
   expect(result.shared).toBe(true);
   expect(result.remainingTimers).toBe(0);
 });

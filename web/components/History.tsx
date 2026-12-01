@@ -46,6 +46,7 @@ export function History(props: PanelProps) {
           }
           options={[
             { value: '', label: t("Все проекты: события") },
+            ...(projectId() && !names().has(projectId()) ? [{ value: projectId(), label: series()?.name || projectId() }] : []),
             ...projects().map((project) => ({
               value: project.id,
               label: project.name + (project.archived ? t(" (в архиве)") : '') + (project.hidden ? t(" (скрыт)") : ''),

@@ -81,7 +81,7 @@ Mutations require JSON up to 64 KiB and `X-Panel-Token`. A revision/operation co
 | Route | Request and behavior |
 | --- | --- |
 | `GET /api/projects` | `Registry { revision, projects, projectOrder }`; SQLite is authoritative after the initial seed |
-| `PUT /api/projects` | `{ revision, project }`; create/update configuration without executing service commands |
+| `PUT /api/projects` | `{ revision, project }`; create/update configuration without executing service commands. Optional `createOnly: true` rejects an existing ID. A stale revision returns 409 with `code: "revision_conflict"` |
 | `PUT /api/projects/order` | `{ revision, projectOrder }`; every catalog ID exactly once, including hidden entries |
 | `DELETE /api/projects/:id` | `{ revision }`; removes a panel entry, not files; a running process can be rediscovered |
 | `GET /api/history` | Optional `project`, `service`, `actions=1`; `hours` is 1, 6, 24, 168, or 720; `service` requires `project` |

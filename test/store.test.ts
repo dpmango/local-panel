@@ -36,6 +36,44 @@ test('seed runs once and registry edits survive reopening, including an empty re
   expect(empty.getConfigs()).toEqual([]);
 });
 
+test('create-only requests reject an existing ID without changing its settings or history', async () => {
+  const { project, store } = await fixture();
+  const before = store.getRegistry();
+  await expect(store.saveProject({ ...project, name: 'Another project' }, before.revision, { createOnly: true })).rejects.toMatchObject({ status: 409 });
+  expect(store.getRegistry()).toEqual(before);
+  expect(store.history(project.id).events).toEqual([]);
+});
+
+test('rolled-back samples and last-seen timestamps can be retried immediately', async () => {
+  const { project, store, dbPath } = await fixture(true);
+  const db = new Database(dbPath);
+  const now = Date.now() - 5000;
+  try {
+    db.run("CREATE TRIGGER reject_sample BEFORE UPDATE OF last_seen ON projects BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END");
+    expect(() => store.record(snapshot(project, now), now)).toThrow('fixture rollback');
+    expect(store.getLastSeen(project.id)).toBeNull();
+    db.run('DROP TRIGGER reject_sample');
+    store.record(snapshot(project, now + 1000), now + 1000);
+    expect(store.history(project.id).series[0]?.points).toHaveLength(1);
+  } finally { db.close(); }
+});
+
+test('mixed history buckets retain measured load regardless of gap order', async () => {
+  const { project, store } = await fixture();
+  const start = Math.floor(Date.now() / 60000) * 60000 - 240000;
+  for (const [index, known] of [false, true, true, false, false].entries()) {
+    const at = start + index * 30000;
+    const value = snapshot(project, at, known ? 80 : 0);
+    if (!known) value.projects[0]!.status = 'unknown';
+    store.record(value, at);
+  }
+  const points = store.history(project.id).series[0]!.points;
+  expect(points.map(point => [point.status, point.cpuPercent, point.memoryBytes])).toEqual([
+    ['running', 80, 80000], ['running', 80, 80000], ['unknown', 0, 0],
+  ]);
+  expect(points.map(point => point.groups?.main.cpuPercent)).toEqual([80, 80, undefined]);
+});
+
 test('concurrent edits cannot overwrite each other and labels stay unique', async () => {
   const { root, project, store } = await fixture();
   const revision = store.getRegistry().revision;
@@ -142,8 +180,8 @@ test('a guard rechecks a control that started during validation and prevents the
   const { project, store } = await fixture();
   const before = store.getRegistry();
   let busy = false;
-  const pending = store.saveProject({ ...project, name: 'Changed' }, before.revision, () => {
-    if (busy) throw new PanelError('Операция со службой уже выполняется', 409);
+  const pending = store.saveProject({ ...project, name: 'Changed' }, before.revision, {
+    beforeCommit() { if (busy) throw new PanelError('Операция со службой уже выполняется', 409); },
   });
   busy = true;
   await expect(pending).rejects.toThrow('Операция со службой');
@@ -247,7 +285,7 @@ test('project history separates managed services from tasks and other background
 test('legacy database keeps total history and records no invented split for legacy or partially migrated buckets', async () => {
   const { root, project, store, dbPath } = await fixture(true);
   store.close();
-  const at = Math.floor(Date.now() / 60000) * 60000 - 180000;
+  const at = Math.floor(Date.now() / 3600000) * 3600000 - 180000;
   const db = new Database(dbPath);
   for (const column of ['main_cpu', 'main_memory', 'background_cpu', 'background_memory']) db.run(`ALTER TABLE samples DROP COLUMN ${column}`);
   const insert = db.query('INSERT INTO samples(project_id,name,at,cpu,memory,status) VALUES(?,?,?,?,?,?)');
@@ -257,7 +295,7 @@ test('legacy database keeps total history and records no invented split for lega
   const migrated = new Store(dbPath, [], { projectsRoot: root }); stores.push(migrated);
   migrated.record(snapshot(project, at + 100000, 10), at + 100000);
   migrated.record(snapshot(project, at + 140000, 5), at + 140000);
-  const points = migrated.history(project.id, 1).series[0]!.points;
+  const points = migrated.history(project.id, 6).series[0]!.points;
   expect(points.map(point => point.cpuPercent)).toEqual([80, 15, 5]);
   expect(points[0]!.groups).toBeUndefined();
   expect(points[1]!.groups).toBeUndefined();

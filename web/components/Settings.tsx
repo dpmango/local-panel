@@ -9,7 +9,7 @@ import { MenuIndicatorPreview } from './MenuIndicatorPreview.tsx';
 import { SelectControl } from './SelectControl.tsx';
 import type { MenuScale, PanelProps, ProjectConfig, ServiceConfig } from '../types.ts';
 import type { SetupRole, SetupSuggestion } from '../../src/types.ts';
-import { ApiError, DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, HTTP_PROBE_INTERVALS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
+import { PROJECT_ID_PATTERN, ApiError, DEFAULT_HTTP_PROBE_INTERVAL_MS, DEFAULT_MENU_SCALE, DEFAULT_MONITORING_INTERVAL_MS, HTTP_PROBE_INTERVALS, MONITORING_INTERVALS, errorMessage } from '../types.ts';
 
 type FieldProps = {
   label: string;
@@ -77,7 +77,6 @@ type ServiceEditorProps = {
   onChange<Key extends keyof ServiceDraft>(name: Key, value: ServiceDraft[Key]): void;
 };
 
-const slugPattern = '[a-z0-9][a-z0-9-]*';
 const discoveredNames: Record<SetupRole, string> = { web: 'Frontend', api: 'Backend', worker: 'Worker' };
 const lines = (value: string) =>
   String(value || '')
@@ -388,7 +387,7 @@ function ServiceEditor(props: ServiceEditorProps) {
               onInput={(value) => props.onChange('id', value)}
               disabled={props.pending()}
               required
-              pattern={slugPattern}
+              pattern={PROJECT_ID_PATTERN}
               placeholder="web"
             />
             <Field
@@ -774,8 +773,8 @@ export function Settings(props: PanelProps) {
       /* Сохраняем сообщение о конфликте и введённые поля. */
     }
     if (editor) {
-      setRevision(panel.registry()?.revision ?? null);
-      setConflict(true);
+      if (original()) setConflict(true);
+      else setRevision(panel.registry()?.revision ?? null);
     }
     feedback(message, true, editor);
   }
@@ -792,7 +791,7 @@ export function Settings(props: PanelProps) {
       panel.acceptRegistry(
         await panel.api('/api/projects', {
           method: 'PUT',
-          body: { revision: expectedRevision, project },
+          body: { revision: expectedRevision, project, createOnly: editor && !original() },
         })
       );
       if (editor) panel.closeEditor();
@@ -803,11 +802,11 @@ export function Settings(props: PanelProps) {
       );
       void panel.refreshSnapshot();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409)
+      if (error instanceof ApiError && error.revisionConflict)
         await recoverConflict(
           editor,
-          editor
-            ? t("Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.")
+          editor && original()
+            ? t("Каталог изменился. Загрузите актуальную карточку перед сохранением.")
             : t("Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.")
         );
       else feedback(errorMessage(error, t("Не удалось сохранить настройки.")), true, editor);
@@ -817,7 +816,7 @@ export function Settings(props: PanelProps) {
     }
   }
   async function saveEditor(archiving = false) {
-    if (pending()) return;
+    if (pending() || conflict()) return;
     const invalid = form.querySelector(':invalid');
     let section = invalid?.closest<HTMLDetailsElement>('details');
     while (section) {
@@ -830,7 +829,7 @@ export function Settings(props: PanelProps) {
     await saveProject(project, revision(), true, archiving);
   }
   async function removeProject(project: ProjectConfig | null, editor = false) {
-    if (!project) return;
+    if (!project || (editor && conflict())) return;
     const expectedRevision = editor ? revision() : (panel.registry()?.revision ?? null);
     if (
       pending() ||
@@ -855,7 +854,7 @@ export function Settings(props: PanelProps) {
       feedback(t("Настройка «{0}» удалена. Файлы проекта не изменялись.", {"0": project.name}));
       void panel.refreshSnapshot();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409)
+      if (error instanceof ApiError && error.revisionConflict)
         await recoverConflict(
           editor,
           t("Каталог изменился в другой вкладке. Список обновлён; удаление не повторялось.")
@@ -1081,7 +1080,7 @@ export function Settings(props: PanelProps) {
                     onInput={(value) => setDraft('id', value)}
                     disabled={pending()}
                     required
-                    pattern={slugPattern}
+                    pattern={PROJECT_ID_PATTERN}
                     readOnly={Boolean(original())}
                     placeholder="my-project"
                   />
@@ -1218,7 +1217,7 @@ export function Settings(props: PanelProps) {
                   <button
                     type="button"
                     class="button button-link"
-                    disabled={pending()}
+                    disabled={pending() || conflict()}
                     onClick={() => saveEditor(true)}
                   >
                     {draft.archived ? t("Из архива") : t("В архив")}
@@ -1226,12 +1225,12 @@ export function Settings(props: PanelProps) {
                   <button
                     type="button"
                     class="button button-danger"
-                    disabled={pending()}
+                    disabled={pending() || conflict()}
                     onClick={() => removeProject(original(), true)}
                   >
                     {t("Удалить проект")}</button>
                 </Show>
-                <button type="submit" class="button button-primary" disabled={pending()}>
+                <button type="submit" class="button button-primary" disabled={pending() || conflict()}>
                   {t("Сохранить")}</button>
               </div>
             </div>

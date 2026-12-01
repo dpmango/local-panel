@@ -135,7 +135,7 @@
   "перемещён в архив": "se archivó",
   "возвращён из архива": "se restauró del archivo",
   "Настройки «{0}» сохранены. Команды не выполнялись.": "Configuración de «{0}» guardada. No se ejecutaron comandos.",
-  "Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.": "El catálogo cambió en otra pestaña. Se conservaron los campos y se actualizó la revisión. Carga la ficha actual o revisa los campos antes de guardar otra vez.",
+  "Каталог изменился. Загрузите актуальную карточку перед сохранением.": "El catálogo ha cambiado. Vuelve a cargar el proyecto antes de guardar.",
   "Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.": "El catálogo cambió en otra pestaña. Lista actualizada; la acción no se repitió.",
   "Не удалось сохранить настройки.": "No se pudo guardar la configuración.",
   "Удалить настройку «{0}»?": "¿Eliminar la configuración de «{0}»?",

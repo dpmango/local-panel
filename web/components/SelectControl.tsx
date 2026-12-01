@@ -33,7 +33,7 @@ export function SelectControl(props: SelectControlProps) {
       }}
       optionTextValue="label"
       value={selected()}
-      onChange={(option) => { if (option) props.onChange(option.value); }}
+      onChange={(option) => { if (option && option.value !== props.value) props.onChange(option.value); }}
       open={open()}
       onOpenChange={setOpen}
       disabled={props.disabled}

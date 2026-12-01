@@ -1,3 +1,4 @@
+export const PROJECT_ID_PATTERN = '[a-z0-9]+(?:-[a-z0-9]+)*';
 export type Endpoint = { port: number; addresses: string[]; scope: 'local' | 'network' };
 export type LogSource = { id: string; label: string };
 export type Probe = { code: number | null; latencyMs: number | null; error: string | null };

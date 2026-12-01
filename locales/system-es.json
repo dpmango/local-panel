@@ -1,4 +1,6 @@
 {
+  "Этот ID проекта уже используется": "Este ID de proyecto ya está en uso",
+  "Допустимы week, month, quarter и year": "Elige week, month, quarter o year",
   "Команда {0} превысила время ожидания ({1} мс)": "El comando {0} superó el límite de {1} ms",
   "Команда {0} остановлена сигналом {1}": "El comando {0} se detuvo por la señal {1}",
   "Команда {0} завершилась с кодом {1}": "El comando {0} terminó con el código {1}",

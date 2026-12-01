@@ -135,7 +135,7 @@
   "перемещён в архив": "was archived",
   "возвращён из архива": "was restored from the archive",
   "Настройки «{0}» сохранены. Команды не выполнялись.": "Settings for “{0}” saved. No commands were run.",
-  "Каталог изменился в другой вкладке. Введённые поля оставлены в форме, редакция каталога обновлена. Загрузите актуальную карточку или проверьте поля перед повторным сохранением своей версии.": "The catalog changed in another tab. Your form values were preserved and the catalog revision updated. Load the current configuration or review the fields before saving your version again.",
+  "Каталог изменился. Загрузите актуальную карточку перед сохранением.": "The catalog changed. Reload the current project before saving.",
   "Каталог изменился в другой вкладке. Список обновлён; действие не повторялось.": "The catalog changed in another tab. The list was refreshed; the action was not repeated.",
   "Не удалось сохранить настройки.": "Could not save settings.",
   "Удалить настройку «{0}»?": "Delete configuration for “{0}”?",
