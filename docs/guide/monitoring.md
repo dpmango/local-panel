@@ -21,6 +21,10 @@ Existing roles and configured checks are preserved. An empty suggestion list mea
 
 Both intervals are saved in **Settings**, above the project catalog, and apply immediately. The HTTP interval applies to all project components with a configured check. A due HTTP check starts on the next resource scan without delaying it. File heartbeats follow the resource scan. `work/tasks`, shells, editors, coding agents, and portless system tools are excluded; explicit project settings remain valid.
 
+## External servers
+
+The **External** section shows remote Linux servers attached to a local project. See [external server setup](./external-servers.md) for SSH, Prometheus, Grafana, and the VPS CPU scale.
+
 ## Docker Compose
 
 Start your stack with Docker Compose from a project in the monitored directory (by default, `~/projects`). On the next discovery pass, open **Projects** and look for the **Docker Compose** section. It shows running and stopped containers, Docker health-check results when defined, and published TCP ports in host-to-container order. A worker appears even when it has no published port.

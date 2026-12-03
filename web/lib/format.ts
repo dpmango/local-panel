@@ -10,7 +10,9 @@ export function filterProjects(projects: Project[], mode: ProjectFilter = 'all')
     (project) =>
       !project.hidden &&
       (mode === 'archive' ? project.archived : !project.archived) &&
-      (mode !== 'active' || projectHasWorkloads(project)),
+      (mode !== 'active' ||
+        projectHasWorkloads(project) ||
+        Boolean(project.externalServers?.length)),
   )
 }
 

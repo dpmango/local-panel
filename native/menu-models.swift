@@ -89,7 +89,7 @@ struct PanelSnapshot: Decodable {
 
     var visibleProjects: [PanelProject] { orderedProjects.filter { $0.archived != true } }
     func projects(for filter: PanelProjectFilter) -> [PanelProject] {
-        filter == .active ? visibleProjects.filter(\.isRunning) : orderedProjects
+        filter == .active ? visibleProjects.filter { $0.isRunning || $0.hasExternalServers } : orderedProjects
     }
 
     var issues: [PanelIssue] { visibleProjects.flatMap { $0.issues ?? [] } }
@@ -190,12 +190,49 @@ struct PanelProject: Decodable, Identifiable {
     let cpuPercent: Double
     let memoryBytes: Double
     let services: [PanelService]
+    let externalServers: [PanelExternalServer]?
     let favorite: Bool?
     let hidden: Bool?
     let archived: Bool?
     let issues: [PanelIssue]?
 
     var isRunning: Bool { services.contains { !$0.pids.isEmpty } }
+    var hasExternalServers: Bool { externalServers?.isEmpty == false }
+}
+
+struct PanelExternalServer: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let status: String
+    let checkedAt: String?
+    let dashboardUrl: String?
+    let hostMetrics: PanelExternalHostMetrics?
+    let units: [PanelExternalUnit]
+
+    var dashboardURL: URL? {
+        guard let dashboardUrl, let components = URLComponents(string: dashboardUrl),
+              components.scheme == "http", components.host == "127.0.0.1",
+              components.user == nil, components.password == nil, components.query == nil,
+              components.fragment == nil else { return nil }
+        return components.url
+    }
+}
+
+struct PanelExternalHostMetrics: Decodable {
+    let cpuCount: Int?
+    let cpuPercent: Double?
+    let usedMemoryBytes: Double?
+    let totalMemoryBytes: Double?
+}
+
+struct PanelExternalUnit: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let status: String
+    let pid: Int?
+    let memoryBytes: Double?
+    let workingSetBytes: Double?
+    let cpuPercent: Double?
 }
 
 struct PanelService: Decodable, Identifiable {

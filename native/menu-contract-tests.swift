@@ -17,6 +17,23 @@ import Foundation
         let total = fresh.resources
         try require(total.cpuPercent == 230 && total.memoryBytes == 1_500_000_000 && total.runningCount == 1,
                     "monitor excludes hidden/archive and stopped process load")
+        let external = snapshots["external"]!
+        let linked = external.projects(for: .active).first { $0.id == "linked" }
+        try require(linked != nil && linked?.isRunning == false, "external-only project stays visible without a local PID")
+        let servers = linked?.externalServers ?? []
+        try require(servers.count == 2 && servers[0].status == "reachable" && panelDate(servers[0].checkedAt) == now &&
+                    servers[0].units.first?.pid == 987 && servers[0].units.first?.memoryBytes == 9_000_000_000 &&
+                    servers[0].hostMetrics?.cpuCount == 4 && servers[0].hostMetrics?.cpuPercent == 90 &&
+                    servers[0].hostMetrics?.usedMemoryBytes == 3_000_000_000 &&
+                    servers[0].units.first?.workingSetBytes == 100_000_000 && servers[0].units.first?.cpuPercent == 10,
+                    "external status, observation time, PID and memory decode from the API")
+        try require(servers[1].status == "unavailable" && servers[1].units.first?.status == "unknown" &&
+                    servers[1].units.first?.pid == nil && servers[1].units.first?.memoryBytes == nil,
+                    "unavailable external server has no readings")
+        try require(servers[0].dashboardURL?.absoluteString == "http://127.0.0.1:3300/d/example/example" &&
+                    servers[1].dashboardURL == nil, "Grafana opens the configured local dashboard")
+        try require(external.resources.cpuPercent == total.cpuPercent && external.resources.memoryBytes == total.memoryBytes &&
+                    external.resources.runningCount == total.runningCount, "remote processes do not change Mac totals")
         try require(abs(total.cpuFraction! - 0.2875) < 0.000001 &&
                     total.memoryFraction == 1_500_000_000 / 17_179_869_184, "tooltip shares normalize CPU across all cores and RAM against host")
         let unknown = snapshots["unknown"]!.resources
@@ -72,10 +89,13 @@ import Foundation
         try require(legacy.resources.menuScale.cpuPercent == 100 && legacy.resources.menuScale.memoryGiB == 1,
                     "older server snapshots keep the original scales")
         try require(legacy.isFresh(at: now) && legacy.projects[0].services[0].workerTasks == nil, "optional API extensions")
+        try require(legacy.projects[0].externalServers == nil, "older snapshots omit external servers")
         try require(legacy.host == nil, "older snapshots without host remain readable")
         try require(legacy.resources.cpuPercent == 230 && legacy.resources.cpuFraction == nil && legacy.resources.incomplete,
                     "missing host keeps raw load without a fabricated share")
         try require(PanelResourceScale(value: 50, capacity: 800).fraction == 0.5, "CPU fills at one core")
+        try require(PanelResourceScale(value: 25, capacity: 100).fraction == 0.25 &&
+                    PanelResourceScale(value: 100, capacity: 100).fraction == 1, "external CPU ring uses total VPS capacity")
         try require(PanelResourceScale(value: 300, capacity: 800).fraction == 1, "multicore geometry caps without changing raw CPU")
         try require(PanelResourceScale(value: 100, capacity: 800).hue == 120 &&
                     PanelResourceScale(value: 300, capacity: 800).hue == 60 &&

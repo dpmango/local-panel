@@ -8,6 +8,7 @@ export const pageGroups = [
       { en: 'guide/getting-started', ru: 'ru/getting-started' },
       { en: 'guide/interface', ru: 'ru/interface' },
       { en: 'guide/monitoring', ru: 'ru/monitoring' },
+      { en: 'guide/external-servers', ru: 'ru/external-servers' },
       { en: 'guide/macos', ru: 'ru/macos' },
       { en: 'guide/software', ru: 'ru/software' },
       { en: 'guide/troubleshooting', ru: 'ru/troubleshooting' },

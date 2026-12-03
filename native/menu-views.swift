@@ -37,6 +37,10 @@ struct PanelMenuView: View {
                             get: { expandedProjects.contains(project.id) },
                             set: { if $0 { expandedProjects.insert(project.id) } else { expandedProjects.remove(project.id) } }
                         )) {
+                            if let servers = project.externalServers, !servers.isEmpty {
+                                PanelExternalServersView(servers: servers, fresh: store.fresh, now: store.now)
+                                    .padding(.leading, 14).padding(.top, 4)
+                            }
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(panelText("Компоненты")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 4)
                                 let primary = project.services.filter { !$0.secondary }
@@ -104,7 +108,7 @@ struct PanelMenuView: View {
                 metric(panelText("Работают"), store.fresh ? "\(resources?.runningCount ?? 0) / \(resources?.projectCount ?? 0)" : "—")
                 Spacer()
                 VStack(alignment: .trailing, spacing: 5) {
-                    Text(resources?.incomplete == true ? panelText("CPU / RAM · неполные данные") : panelText("CPU / RAM проектов"))
+                    Text(resources?.incomplete == true ? panelText("CPU / RAM проектов Mac · неполные данные") : panelText("CPU / RAM проектов Mac"))
                         .font(.caption).foregroundStyle(.secondary)
                     PanelResources(cpu: resources?.cpuPercent ?? 0, memory: resources?.memoryBytes ?? 0,
                                    available: store.fresh && resources?.cpuPercent != nil, host: store.snapshot?.host,
@@ -149,12 +153,17 @@ struct PanelMenuView: View {
                     Text(project.name).font(.body.weight(.semibold)).lineLimit(1)
                     if project.favorite == true { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary) }
                 }
-                Text((store.fresh ? panelStatusName(project.status) : panelText("Последнее наблюдение")) + (project.archived == true ? panelText(" · В архиве") : ""))
+                Text((store.fresh ? panelStatusName(project.status) : panelText("Последнее наблюдение"))
+                    + (project.archived == true ? panelText(" · В архиве") : "")
+                    + (project.hasExternalServers ? " · External" : ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            PanelResources(cpu: project.cpuPercent, memory: project.memoryBytes,
-                           available: store.fresh && project.status != "unknown" && project.isRunning, host: store.snapshot?.host)
+            VStack(alignment: .trailing, spacing: 2) {
+                if project.hasExternalServers { Text("Mac").font(.caption2).foregroundStyle(.secondary) }
+                PanelResources(cpu: project.cpuPercent, memory: project.memoryBytes,
+                               available: store.fresh && project.status != "unknown" && project.isRunning, host: store.snapshot?.host)
+            }
         }.padding(.leading, 2)
     }
 }
@@ -205,8 +214,8 @@ private struct PanelResources: View {
                 let memoryScale = PanelResourceScale(value: available ? memory / 1_073_741_824 * 100 : nil,
                                                       capacity: host.map { $0.memoryBytes / 1_073_741_824 * 100 })
                 ZStack {
-                    ring(cpuScale, diameter: 20)
-                    ring(memoryScale, diameter: 13)
+                    panelResourceRing(cpuScale, diameter: 20)
+                    panelResourceRing(memoryScale, diameter: 13)
                 }.frame(width: 24, height: 24)
             }
             VStack(alignment: .trailing, spacing: 3) {
@@ -218,16 +227,96 @@ private struct PanelResources: View {
             .accessibilityLabel(available ? "CPU \(panelCPU(cpu)), RAM \(panelMemory(memory))" : panelText("Нет текущих данных о нагрузке"))
             .help(statusHelp ?? panelText("Внешнее кольцо: CPU, 100% = одно ядро. Внутреннее: RAM, полный круг = 1 ГБ. Цвет зависит от ресурсов Mac."))
     }
+}
 
-    private func ring(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {
-        ZStack {
-            Circle().stroke(.primary.opacity(0.1), lineWidth: 2)
-            if scale.fraction > 0 {
-                // HSL(…,60%,60%) панели переведён в HSB для SwiftUI.
-                let color = scale.hue.map { Color(hue: $0 / 360, saturation: 0.48 / 0.84, brightness: 0.84) } ?? .secondary
-                Circle().trim(from: 0, to: scale.fraction).stroke(color, lineWidth: 2).rotationEffect(.degrees(-90))
+private func panelResourceRing(_ scale: PanelResourceScale, diameter: CGFloat) -> some View {
+    ZStack {
+        Circle().stroke(.primary.opacity(0.1), lineWidth: 2)
+        if scale.fraction > 0 {
+            // HSL(…,60%,60%) панели переведён в HSB для SwiftUI.
+            let color = scale.hue.map { Color(hue: $0 / 360, saturation: 0.48 / 0.84, brightness: 0.84) } ?? .secondary
+            Circle().trim(from: 0, to: scale.fraction).stroke(color, lineWidth: 2).rotationEffect(.degrees(-90))
+        }
+    }.frame(width: diameter, height: diameter)
+}
+
+private struct PanelExternalServersView: View {
+    let servers: [PanelExternalServer]
+    let fresh: Bool
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("External").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(servers) { server in
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(server.name).font(.callout.weight(.semibold))
+                        if let url = server.dashboardURL {
+                            Link(destination: url) {
+                                Label("Grafana", systemImage: "arrow.up.right.square")
+                            }.font(.caption)
+                        }
+                        Spacer(minLength: 4)
+                        Text(serverStatus(server))
+                            .font(.caption)
+                            .foregroundStyle(fresh && server.status == "unavailable" ? Color.orange : Color.secondary)
+                    }.padding(.bottom, 3)
+                    if let metrics = server.hostMetrics {
+                        let cpu = fresh ? metrics.cpuPercent : nil
+                        let cores = fresh ? metrics.cpuCount.map { " (\($0) vCPU)" } ?? "" : ""
+                        let used = fresh ? metrics.usedMemoryBytes.map(panelMemory) : nil
+                        let total = fresh ? metrics.totalMemoryBytes.map(panelMemory) : nil
+                        HStack(spacing: 8) {
+                            Text("Prometheus · " + panelText("CPU за 5 мин") + cores + " \(cpu.map(panelCPU) ?? "—") · RAM \(used ?? "—") / \(total ?? "—")")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                            externalCPURing(cpu)
+                        }.padding(.bottom, 5)
+                    }
+                    ForEach(server.units) { unit in
+                        let available = fresh && server.status == "reachable"
+                        Divider()
+                        HStack(spacing: 8) {
+                            PanelStatus(status: unit.status, fresh: available, hasIssues: false, service: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(unit.name).font(.callout.weight(.medium)).help(unit.id)
+                                HStack(spacing: 5) {
+                                    Text(available ? panelStatusName(unit.status, service: true) : panelText("Нет данных"))
+                                    if available, let pid = unit.pid { Text("· PID \(String(pid))") }
+                                }.font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if available {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    if let cpu = unit.cpuPercent { Text("CPU " + panelCPU(cpu)) }
+                                    if let bytes = unit.workingSetBytes ?? unit.memoryBytes {
+                                        Text(panelMemory(bytes) + " " + (unit.workingSetBytes == nil ? "cgroup RAM" : panelText("Рабочая память")))
+                                    }
+                                }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                if let cpu = unit.cpuPercent { externalCPURing(cpu) }
+                            }
+                        }.padding(.vertical, 5)
+                    }
+                }
             }
-        }.frame(width: diameter, height: diameter)
+        }.padding(10).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func externalCPURing(_ cpu: Double?) -> some View {
+        panelResourceRing(PanelResourceScale(value: cpu, capacity: 100), diameter: 20)
+            .accessibilityHidden(true)
+    }
+
+    private func serverStatus(_ server: PanelExternalServer) -> String {
+        guard fresh else { return panelText("Нет свежих данных") }
+        switch server.status {
+        case "checking": return panelText("Проверяем…")
+        case "reachable":
+            let label = panelText("SSH доступен")
+            return server.checkedAt == nil ? label : label + " · " + panelAge(server.checkedAt, now: now)
+        default: return panelText("Нет данных по SSH")
+        }
     }
 }
 
@@ -406,9 +495,10 @@ private struct PanelStatus: View {
     let hasIssues: Bool
     var service = false
     private var color: Color {
-        if !fresh || status == "unknown" { return .secondary }
+        if !fresh || status == "unknown" || status == "inactive" { return .secondary }
+        if status == "failed" { return .red }
         if status == "stopped" { return service ? .secondary : .red }
-        if hasIssues || status == "unavailable" || status == "partial" { return .orange }
+        if hasIssues || ["unavailable", "partial", "transitioning", "missing"].contains(status) { return .orange }
         return service && status == "listening" ? .secondary : .green
     }
     var body: some View {
@@ -420,7 +510,9 @@ private struct PanelStatus: View {
 private func panelStatusName(_ status: String, service: Bool = false) -> String {
     let names = service
         ? ["responding": panelText("HTTP доступен"), "listening": panelText("Порт открыт"), "running": panelText("Процесс работает"),
-           "stopped": panelText("Выключен"), "unavailable": panelText("Не отвечает"), "unknown": panelText("Нет данных")]
+           "stopped": panelText("Выключен"), "unavailable": panelText("Не отвечает"), "unknown": panelText("Нет данных"),
+           "active": panelText("Работает"), "inactive": panelText("Выключен"), "failed": panelText("Ошибка службы"),
+           "transitioning": panelText("Состояние меняется"), "missing": panelText("Служба не найдена")]
         : ["running": panelText("Работает"), "partial": panelText("Требует внимания"), "stopped": panelText("Остановлен"), "unknown": panelText("Нет данных")]
     return names[status] ?? panelText("Нет данных")
 }

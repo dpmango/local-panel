@@ -1,10 +1,18 @@
 import { realpath, stat } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, resolve, sep } from 'node:path'
 
 import { PanelError } from './errors.ts'
 import { PROJECT_ID_PATTERN } from './types.ts'
-import type { ActivityConfig, Expected, ProjectConfig, ServiceConfig } from './types.ts'
+import type {
+  ActivityConfig,
+  Expected,
+  ExternalPrometheusConfig,
+  ExternalServerConfig,
+  ProjectConfig,
+  ServiceConfig,
+} from './types.ts'
 
 const EXPECTED = new Set<Expected>(['running', 'stopped', 'manual'])
 const SLUG = new RegExp(`^${PROJECT_ID_PATTERN}$`)
@@ -34,6 +42,65 @@ function slug(value: unknown, label: string): string {
     throw new PanelError(`Поле «${label}»: латинские строчные буквы, цифры и дефис`)
   return result
 }
+
+export function validateExternalServer(input: unknown): ExternalServerConfig {
+  const config = object(input, 'Expected an external server object')
+  const host = text(config.host, 'host', 253)!
+  const user = text(config.user, 'user', 64)!
+  const port = config.port ?? 22
+  const identityFile = text(config.identityFile, 'identityFile', 1024, true)
+  if (!isIP(host) && !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host))
+    throw new PanelError('Expected an SSH hostname or IP address')
+  if (!/^[a-z_][a-z0-9_.-]*$/i.test(user)) throw new PanelError('Invalid SSH user')
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new PanelError('Expected an SSH port between 1 and 65535')
+  if (identityFile && (!isAbsolute(identityFile) || !noEnv(identityFile)))
+    throw new PanelError('Expected an absolute SSH identity file path')
+  let prometheus: ExternalPrometheusConfig | undefined
+  if (config.prometheus !== undefined) {
+    const source = object(config.prometheus, 'Expected a Prometheus source object')
+    const instance = text(source.instance, 'Prometheus instance', 253)!
+    const sourcePort = source.port ?? 9090
+    const servicePrefix = text(source.servicePrefix, 'Prometheus service prefix', 80, true)
+    if (
+      typeof sourcePort !== 'number' ||
+      !Number.isInteger(sourcePort) ||
+      sourcePort < 1 ||
+      sourcePort > 65535
+    )
+      throw new PanelError('Expected a Prometheus port between 1 and 65535')
+    if (servicePrefix && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(servicePrefix))
+      throw new PanelError('Invalid Prometheus service metric prefix')
+    prometheus = { instance, port: sourcePort, servicePrefix }
+  }
+  if (!Array.isArray(config.units) || !config.units.length || config.units.length > 32)
+    throw new PanelError('Expected between 1 and 32 systemd services')
+  const units = config.units.map((value) => {
+    const unit = object(value, 'Expected a systemd service object')
+    const id = text(unit.id, 'unit id', 128)!
+    if (!/^[a-z0-9][a-z0-9_.@:-]*\.service$/i.test(id))
+      throw new PanelError('Expected a systemd .service unit name')
+    const prometheusLabel = text(unit.prometheusLabel, 'Prometheus service label', 128, true)
+    if (prometheusLabel && !prometheus?.servicePrefix)
+      throw new PanelError('Prometheus service labels require a service metric prefix')
+    return { id, name: text(unit.name, 'unit name', 120, true) ?? id, prometheusLabel }
+  })
+  if (new Set(units.map((unit) => unit.id)).size !== units.length)
+    throw new PanelError('Systemd service names must be unique')
+  return {
+    id: slug(config.id, 'server id'),
+    projectId: slug(config.projectId, 'project id'),
+    name: text(config.name, 'server name', 120)!,
+    host,
+    user,
+    port,
+    identityFile,
+    dashboardUrl: localUrl(config.dashboardUrl, 'Grafana'),
+    prometheus,
+    units,
+  }
+}
+
 function localUrl(value: unknown, label: string): string | undefined {
   const result = text(value, label, 1024, true)
   if (result === undefined) return undefined

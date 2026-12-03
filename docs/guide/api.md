@@ -16,6 +16,10 @@ Local JSON API for observing projects and managing explicitly enabled services. 
 | Notifications          | `GET/PUT /api/notifications`, `POST /api/notifications/test`                   |
 | Panel health           | `GET /health`                                                                  |
 
+## External servers
+
+`projects[].externalServers` in the snapshot and event stream contains observations with category `external`. Entries identify the server, SSH check status, observation time, and services with status, main PID, and cgroup memory. Optional `dashboardUrl` points to a local Grafana dashboard. When Prometheus is configured, `hostMetrics` includes the vCPU count, VPS CPU, and VPS RAM. Service entries can also contain `cpuPercent` and `workingSetBytes`. CPU percentages use total VPS capacity over five minutes. Connection settings stay server-side. See [external server setup](./external-servers.md).
+
 ## Overview
 
 The dashboard reads existing snapshots, software reports, and events. It adds no mutation API and starts no external checks.

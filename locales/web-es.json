@@ -1,4 +1,11 @@
 {
+  "CPU за 5 мин": "CPU en 5 min",
+  "Рабочая память": "Memoria de trabajo",
+  "SSH доступен": "SSH accesible",
+  "Нет данных по SSH": "Datos SSH no disponibles",
+  "Ошибка службы": "Error del servicio",
+  "Состояние меняется": "Cambiando de estado",
+  "Служба не найдена": "Servicio no encontrado",
   "Сверху CPU: {0}. Снизу RAM: {1}.": "Arco superior, CPU: {0}. Arco inferior, RAM: {1}.",
   "Демо · Пример данных · Только чтение": "Demo · Datos de ejemplo · Solo lectura",
   "{0} от CPU Mac": "{0} de la CPU del Mac",

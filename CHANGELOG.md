@@ -4,6 +4,10 @@ Dates below record local development. The first public GitHub release is pending
 
 ## 0.7.0 — Unreleased
 
+### 2026-12-03
+
+- Attach Linux servers to local projects, view Prometheus readings and CPU rings in the menu, and open Grafana from the panel or macOS menu.
+
 ### 2026-12-01
 
 - Project creation protects existing IDs. Concurrent edits preserve the other tab’s changes, and history links keep their project filter after deletion, and refreshing a selector preserves the active view.

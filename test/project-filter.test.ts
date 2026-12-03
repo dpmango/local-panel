@@ -8,14 +8,15 @@ test('project filters distinguish running processes, stopped projects and the ar
     project('stopped', []),
     project('running', [10]),
     project('partial', [20], { status: 'partial' }),
+    project('external', [], { externalServers: [{ status: 'unavailable' }] }),
     project('archived', [30], { archived: true }),
     project('archived-stopped', [], { archived: true }),
     project('hidden', [40], { hidden: true }),
   ]
   const ids = (mode) => filterProjects(projects, mode).map((project) => project.id)
-  expect(ids('active')).toEqual(['running', 'partial'])
-  expect(ids('all')).toEqual(['stopped', 'running', 'partial'])
+  expect(ids('active')).toEqual(['running', 'partial', 'external'])
+  expect(ids('all')).toEqual(['stopped', 'running', 'partial', 'external'])
   expect(ids('archive')).toEqual(['archived', 'archived-stopped'])
   expect(filterProjects(projects)).toEqual(filterProjects(projects, 'all'))
-  expect(projects).toHaveLength(6)
+  expect(projects).toHaveLength(7)
 })

@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import { HealthTracker } from './activity.ts'
 import { Controls } from './control.ts'
 import { PanelError } from './errors.ts'
+import { ExternalMonitor } from './external.ts'
 import { localizeResponse, requestLocale } from './i18n.ts'
 import { LogError, projectLogs, tailLog } from './logs.ts'
 import { Notifications } from './notifications.ts'
@@ -131,7 +132,18 @@ export async function startServer(
   )
   monitor.setHttpProbeIntervalMs(monitoringSettings.httpProbeIntervalMs)
   monitor.snapshot.projectOrder = store.getProjectOrder()
-  const snapshot = () => ({ ...monitor.snapshot, menuScale })
+  const external = new ExternalMonitor(() => {
+    const projectIds = new Set(monitor.config.map((project) => project.id))
+    return store.getExternalServers().filter((server) => projectIds.has(server.projectId))
+  })
+  const snapshot = () => ({
+    ...monitor.snapshot,
+    menuScale,
+    projects: monitor.snapshot.projects.map((project) => {
+      const externalServers = external.forProject(project.id)
+      return externalServers.length ? { ...project, externalServers } : project
+    }),
+  })
   const software = new SoftwareMonitor(
     store,
     () => ({ config: store.getConfigs(), snapshot: monitor.snapshot }),
@@ -242,6 +254,7 @@ export async function startServer(
             if (controls.busy(id))
               throw new PanelError('Дождись завершения операции с проектом', 409)
             const registry = store.deleteProject(id, input?.revision)
+            external.removeProject(id)
             refresh()
             return json(registry)
           }
@@ -353,15 +366,18 @@ export async function startServer(
     },
   })
   monitor.start()
+  external.start()
   void monitor.scan(false).then(() => {
     if (!stopping) software.start()
   })
   const stop = async () => {
     if (stopping) return
     stopping = true
+    const externalStopped = external.stop()
     await software.stop()
     aiUsage.stop()
     await monitor.stop()
+    await externalStopped
     await notifications.close()
     await controls.close()
     server.stop(true)

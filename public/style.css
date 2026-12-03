@@ -523,6 +523,49 @@ input::placeholder {
 .service-list {
   border-top: 1px solid var(--line);
 }
+.external-server {
+  margin-bottom: 16px;
+}
+.external-server-heading,
+.external-unit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.external-server-heading {
+  padding: 8px 0;
+}
+.external-server-heading h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.external-server-heading time,
+.external-unit-metrics {
+  margin-inline-start: auto;
+}
+.external-host-metrics {
+  margin-bottom: 8px;
+}
+.external-units {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.external-unit {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.external-unit > div:first-child {
+  flex: 1 1 155px;
+  min-width: 0;
+}
+.external-unit-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .service-row {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(170px, 1.05fr) auto;

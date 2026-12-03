@@ -472,7 +472,10 @@ export function ProjectResources(props: PanelProps & { project: Accessor<Project
     >
       <div class="resource-section-heading">
         <div class="heading-title">
-          <h2>{t('Потребление')}</h2>
+          <h2>
+            {t('Потребление')}
+            {props.project()?.externalServers?.length ? ' · Mac' : ''}
+          </h2>
           <InfoTip topic={t('Потребление')}>
             <p>
               {series()?.peaks

@@ -102,6 +102,43 @@ export type ComposeContainer = {
   health: 'healthy' | 'unhealthy' | 'starting' | null
   publishedTcp: string[]
 }
+export type ExternalUnitConfig = { id: string; name: string; prometheusLabel?: string }
+export type ExternalPrometheusConfig = { instance: string; port: number; servicePrefix?: string }
+export type ExternalServerConfig = {
+  id: string
+  projectId: string
+  name: string
+  host: string
+  user: string
+  port: number
+  identityFile?: string
+  dashboardUrl?: string
+  prometheus?: ExternalPrometheusConfig
+  units: ExternalUnitConfig[]
+}
+export type ExternalUnit = Pick<ExternalUnitConfig, 'id' | 'name'> & {
+  status: 'active' | 'inactive' | 'failed' | 'transitioning' | 'missing' | 'unknown'
+  pid: number | null
+  memoryBytes: number | null
+  workingSetBytes?: number
+  cpuPercent?: number
+}
+export type ExternalHostMetrics = {
+  cpuCount: number | null
+  cpuPercent: number | null
+  usedMemoryBytes: number | null
+  totalMemoryBytes: number | null
+}
+export type ExternalServer = {
+  id: string
+  category: 'external'
+  name: string
+  status: 'checking' | 'reachable' | 'unavailable'
+  checkedAt: string | null
+  dashboardUrl?: string
+  hostMetrics?: ExternalHostMetrics
+  units: ExternalUnit[]
+}
 export type Project = {
   id: string
   name: string
@@ -114,6 +151,7 @@ export type Project = {
   memoryBytes: number
   services: Service[]
   containers?: ComposeContainer[]
+  externalServers?: ExternalServer[]
   favorite?: boolean
   hidden?: boolean
   archived?: boolean

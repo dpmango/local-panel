@@ -4,7 +4,7 @@ import type { Accessor } from 'solid-js'
 import { backgroundService } from '../../src/resources.ts'
 import type { ComposeContainer, Port } from '../../src/types.ts'
 import { locale, localeTag, t, tService } from '../i18n.ts'
-import { filterProjects, formatMoment, localUrl } from '../lib/format.ts'
+import { filterProjects, formatBytes, formatCpu, formatMoment, localUrl } from '../lib/format.ts'
 import type { ControlResult, PanelProps, Project, Service } from '../types.ts'
 import { ApiError, errorMessage } from '../types.ts'
 import { Logs } from './Logs.tsx'
@@ -36,6 +36,113 @@ const controlActions = [
   ['stop', 'Остановить'],
   ['restart', 'Перезапустить'],
 ] as const
+
+const externalServerStates = {
+  checking: ['Проверяем…', 'muted'],
+  reachable: ['SSH доступен', 'good'],
+  unavailable: ['Нет данных по SSH', 'warning'],
+} as const
+
+const externalUnitStates = {
+  active: ['Работает', 'good'],
+  inactive: ['Выключен', 'muted'],
+  failed: ['Ошибка службы', 'error'],
+  transitioning: ['Состояние меняется', 'warning'],
+  missing: ['Служба не найдена', 'warning'],
+  unknown: ['Нет данных', 'muted'],
+} as const
+
+function ExternalStatus(props: { state: readonly [string, string] }) {
+  return (
+    <span class={`project-status tone-${props.state[1]}`}>
+      <span class="status-dot" />
+      {t(props.state[0])}
+    </span>
+  )
+}
+
+function ExternalServers(props: { project: Project }) {
+  return (
+    <Show when={props.project.externalServers?.length}>
+      <section class="services-section" aria-label="External">
+        <div class="section-heading">
+          <h2>External</h2>
+        </div>
+        <For each={props.project.externalServers}>
+          {(server) => (
+            <article class="external-server">
+              <div class="external-server-heading">
+                <h3>{server.name}</h3>
+                <Show when={localUrl(server.dashboardUrl)}>
+                  {(url) => (
+                    <a
+                      class="button button-link"
+                      href={url()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Grafana
+                      <Icon name="external" />
+                    </a>
+                  )}
+                </Show>
+                <ExternalStatus state={externalServerStates[server.status]} />
+                <Show when={server.checkedAt}>
+                  {(checkedAt) => (
+                    <time class="section-context" datetime={checkedAt()}>
+                      {t('Обновлено в {0}', { '0': formatMoment(checkedAt()) })}
+                    </time>
+                  )}
+                </Show>
+              </div>
+              <Show when={server.hostMetrics}>
+                {(metrics) => (
+                  <div class="external-host-metrics section-context">
+                    Prometheus · {t('CPU за 5 мин')}
+                    {metrics().cpuCount ? ` (${metrics().cpuCount} vCPU)` : ''}{' '}
+                    {formatCpu(metrics().cpuPercent)} · RAM {formatBytes(metrics().usedMemoryBytes)}{' '}
+                    / {formatBytes(metrics().totalMemoryBytes)}
+                  </div>
+                )}
+              </Show>
+              <ul class="service-list external-units">
+                <For each={server.units}>
+                  {(unit) => (
+                    <li class="external-unit">
+                      <div>
+                        <strong>{unit.name}</strong>
+                        <Show when={unit.id !== unit.name}>
+                          <div class="section-context">{unit.id}</div>
+                        </Show>
+                      </div>
+                      <ExternalStatus state={externalUnitStates[unit.status]} />
+                      <div class="section-context external-unit-metrics">
+                        <Show when={unit.pid}>{(pid) => <span>PID {pid()}</span>}</Show>
+                        <Show when={unit.cpuPercent !== undefined}>
+                          <span>CPU {formatCpu(unit.cpuPercent)}</span>
+                        </Show>
+                        <Show
+                          when={unit.workingSetBytes !== undefined || unit.memoryBytes !== null}
+                        >
+                          <span>
+                            {formatBytes(unit.workingSetBytes ?? unit.memoryBytes)}{' '}
+                            {unit.workingSetBytes !== undefined
+                              ? t('Рабочая память')
+                              : 'cgroup RAM'}
+                          </span>
+                        </Show>
+                      </div>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </article>
+          )}
+        </For>
+      </section>
+    </Show>
+  )
+}
 
 const containerStates = {
   running: ['Работает', 'good'],
@@ -474,6 +581,9 @@ function ProjectSidebar(props: PanelProps) {
                     <Show when={project.archived}>
                       <span class="project-archive-label">{t('В архиве')}</span>
                     </Show>
+                    <Show when={project.externalServers?.length}>
+                      <span class="project-archive-label">External</span>
+                    </Show>
                     <div class="project-ports">
                       <For
                         each={projectPorts(project, props.panel.snapshot()?.ports)}
@@ -906,6 +1016,7 @@ export function Projects(props: PanelProps) {
         <Show when={project()}>
           {(selected) => (
             <>
+              <ExternalServers project={selected()} />
               <ProjectResources panel={props.panel} project={selected} />
               <section
                 id="project-software"

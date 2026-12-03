@@ -126,6 +126,64 @@ test.skipIf(process.platform !== 'darwin')(
       staleQueue,
       customScale: { ...base, menuScale: { cpuPercent: 400, memoryGiB: 2.5 } },
       partial: { ...base, projects: [{ ...project, status: 'partial' }] },
+      external: {
+        ...base,
+        projects: [
+          project,
+          {
+            ...project,
+            id: 'linked',
+            status: 'stopped',
+            cpuPercent: 0,
+            memoryBytes: 0,
+            services: [],
+            externalServers: [
+              {
+                id: 'remote',
+                category: 'external',
+                name: 'Example VPS',
+                status: 'reachable',
+                checkedAt: now,
+                dashboardUrl: 'http://127.0.0.1:3300/d/example/example',
+                hostMetrics: {
+                  cpuCount: 4,
+                  cpuPercent: 90,
+                  usedMemoryBytes: 3000000000,
+                  totalMemoryBytes: 4000000000,
+                },
+                units: [
+                  {
+                    id: 'example.service',
+                    name: 'API',
+                    status: 'active',
+                    pid: 987,
+                    memoryBytes: 9_000_000_000,
+                    workingSetBytes: 100_000_000,
+                    cpuPercent: 10,
+                  },
+                ],
+              },
+              {
+                id: 'offline',
+                category: 'external',
+                name: 'Offline VPS',
+                status: 'unavailable',
+                checkedAt: now,
+                dashboardUrl: 'https://example.com/',
+                units: [
+                  {
+                    id: 'example.service',
+                    name: 'API',
+                    status: 'unknown',
+                    pid: null,
+                    memoryBytes: null,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
       unknown: { ...base, projects: [{ ...project, status: 'unknown' }] },
       coverage: {
         ...base,

@@ -3,7 +3,12 @@ import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { Database } from 'bun:sqlite'
 
-import { isSafeRelativePath, isTaskPath, validateProject } from './config.ts'
+import {
+  isSafeRelativePath,
+  isTaskPath,
+  validateExternalServer,
+  validateProject,
+} from './config.ts'
 import { PanelError } from './errors.ts'
 import { hasHostResourceData, projectHasWorkloads, resourceGroups } from './resources.ts'
 import {
@@ -20,6 +25,7 @@ import {
 import type {
   ControlOutcome,
   Expected,
+  ExternalServerConfig,
   History,
   Issue,
   PanelEvent,
@@ -299,6 +305,31 @@ export class Store {
       this.db.query('SELECT config FROM projects ORDER BY rowid').all() as { config: string }[]
     ).map((row) => JSON.parse(row.config))
   }
+  getExternalServers(): ExternalServerConfig[] {
+    return JSON.parse(this.meta('external_servers') ?? '[]')
+  }
+  saveExternalServer(input: unknown) {
+    const server = validateExternalServer(input)
+    this.db
+      .transaction(() => {
+        if (!this.db.query('SELECT 1 FROM projects WHERE id=?').get(server.projectId))
+          throw new PanelError('Local project not found')
+        const current = this.getExternalServers()
+        this.setMeta(
+          'external_servers',
+          JSON.stringify([...current.filter((item) => item.id !== server.id), server]),
+        )
+      })
+      .immediate()
+  }
+  deleteExternalServer(id: string) {
+    this.db
+      .transaction(() => {
+        const current = this.getExternalServers()
+        this.setMeta('external_servers', JSON.stringify(current.filter((item) => item.id !== id)))
+      })
+      .immediate()
+  }
   getProjectOrder(): string[] {
     return JSON.parse(this.meta('project_order') ?? '[]')
   }
@@ -403,6 +434,10 @@ export class Store {
       const project = this.getConfigs().find((p) => p.id === id)
       if (!project) throw new PanelError('Проект не найден', 404)
       this.db.query('DELETE FROM projects WHERE id=?').run(id)
+      const external = this.getExternalServers()
+      const remaining = external.filter((item) => item.projectId !== id)
+      if (remaining.length !== external.length)
+        this.setMeta('external_servers', JSON.stringify(remaining))
       this.setMeta(
         'project_order',
         JSON.stringify(this.getProjectOrder().filter((projectId) => projectId !== id)),

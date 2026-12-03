@@ -1,4 +1,11 @@
 {
+  "CPU за 5 мин": "CPU sur 5 min",
+  "Рабочая память": "Mémoire de travail",
+  "SSH доступен": "SSH accessible",
+  "Нет данных по SSH": "Données SSH indisponibles",
+  "Ошибка службы": "Échec du service",
+  "Состояние меняется": "Changement d’état",
+  "Служба не найдена": "Service introuvable",
   "Сверху CPU: {0}. Снизу RAM: {1}.": "Arc supérieur, CPU : {0}. Arc inférieur, RAM : {1}.",
   "Демо · Пример данных · Только чтение": "Démo · Données fictives · Lecture seule",
   "{0} от CPU Mac": "{0} du CPU du Mac",
