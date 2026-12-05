@@ -4,7 +4,7 @@
 
 Local Panel 是一款 macOS 本地开发仪表盘。你可以查看哪个进程占用了端口、哪个后台任务消耗了最多的 CPU，以及 API 是否通过了健康检查。打开项目即可查看日志、资源用量历史和软件版本。
 
-[快速入门（英文）](docs/guide/getting-started.md) · [界面指南（英文）](docs/guide/interface.md) · [版本与 CVE（英文）](docs/guide/software.md) · [俄语文档](docs/ru/index.md)
+[文档（英文）](https://dpmango.github.io/local-panel/) · [快速入门（英文）](docs/guide/getting-started.md) · [界面指南（英文）](docs/guide/interface.md) · [版本与 CVE（英文）](docs/guide/software.md) · [俄语文档](https://dpmango.github.io/local-panel/ru/)
 
 [Docker Compose 监控（英文）](docs/guide/monitoring.md#docker-compose)
 

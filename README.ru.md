@@ -4,7 +4,7 @@
 
 Панель для локальных проектов на macOS. Узнайте, какой процесс занял порт, какой воркер нагружает CPU и отвечает ли API на проверку. Откройте проект, чтобы посмотреть его журналы, историю нагрузки и версии окружения.
 
-[Быстрый старт](docs/ru/getting-started.md) · [Интерфейс](docs/ru/interface.md) · [Версии и CVE](docs/ru/software.md) · [Вся документация](docs/ru/index.md)
+[Документация](https://dpmango.github.io/local-panel/ru/) · [Быстрый старт](docs/ru/getting-started.md) · [Интерфейс](docs/ru/interface.md) · [Версии и CVE](docs/ru/software.md)
 
 [Мониторинг Docker Compose](docs/ru/monitoring.md#docker-compose)
 

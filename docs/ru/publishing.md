@@ -22,7 +22,7 @@ DOCS_BASE=/REPOSITORY/ bun run docs:preview
 
 ## GitHub Pages
 
-Workflow должен выполнить `bun install --frozen-lockfile`, собрать сайт с правильной базой и загрузить только `docs-site/out/`. Деплой и публичный сайт настраиваются отдельно.
+В **Settings → Pages** выберите источником **GitHub Actions**. Workflow **Documentation Pages** берёт базовый путь из настроек Pages, собирает сайт и публикует `docs-site/out/` при пуше в `main`. Его также можно запустить вручную на ветке `main` через вкладку **Actions**.
 
 Не публикуйте `data/`, SQLite, личные конфиги, журналы, приложения и снимки процессов. Серверная авторизация, middleware и AI-чат не входят в статический экспорт.
 

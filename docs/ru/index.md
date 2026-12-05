@@ -3,10 +3,12 @@ hero:
   text: Локальные проекты в одном окне.
   tagline: Процессы, порты, логи и сводка в строке меню macOS.
   actions:
-    - text: Быстрый старт
+    - text: Установить Local Panel
       link: /ru/getting-started
     - text: Интерфейс
       link: /ru/interface
+    - text: GitHub
+      link: https://github.com/dpmango/local-panel
 features:
   - title: Проекты
     details: Локальные службы и фоновые процессы.

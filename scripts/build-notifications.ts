@@ -80,6 +80,7 @@ try {
     ['/usr/bin/xcrun', 'swiftc', '-O', source, '-o', join(app, 'Contents', 'MacOS', 'notify')],
     [0],
     60_000,
+    'inherit',
   )
   await writeFile(marker, hash)
   await runCommand([
